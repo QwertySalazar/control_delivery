@@ -14,22 +14,37 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.material.button.MaterialButton
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var etDriverId: EditText
+    private lateinit var spVehicle: Spinner
+    private lateinit var spKitchen: Spinner
+    private lateinit var btnPickExistingDriver: TextView
+    private lateinit var tvNormalizedIdPreview: TextView
     private lateinit var tvShiftBadge: TextView
     private lateinit var btnToggleShift: MaterialButton
     private lateinit var btnForceRefresh: MaterialButton
@@ -53,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             hasFineLocationPermission()
         if (!fineOk) {
             Toast.makeText(this, "Debes permitir la ubicación GPS para activar el turno", Toast.LENGTH_LONG).show()
+            pendingActionAfterPerms = null
             return@registerForActivityResult
         }
         requestBackgroundLocationIfNeeded()
@@ -70,6 +86,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         etDriverId = findViewById(R.id.etDriverId)
+        spVehicle = findViewById(R.id.spVehicle)
+        spKitchen = findViewById(R.id.spKitchen)
+        btnPickExistingDriver = findViewById(R.id.btnPickExistingDriver)
+        tvNormalizedIdPreview = findViewById(R.id.tvNormalizedIdPreview)
         tvShiftBadge = findViewById(R.id.tvShiftBadge)
         btnToggleShift = findViewById(R.id.btnToggleShift)
         btnForceRefresh = findViewById(R.id.btnForceRefresh)
@@ -77,25 +97,44 @@ class MainActivity : AppCompatActivity() {
         tvTelemetryDetails = findViewById(R.id.tvTelemetryDetails)
         btnBatterySettings = findViewById(R.id.btnBatterySettings)
 
-        etDriverId.setText(PrefsStore.getDriverId(this))
+        setupProfileSelectors()
+
+        etDriverId.setText(PrefsStore.getDriverName(this))
+        updateIdPreview(etDriverId.text.toString())
+
+        etDriverId.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateIdPreview(s?.toString() ?: "")
+            }
+        })
+
+        btnPickExistingDriver.setOnClickListener {
+            if (PrefsStore.isShiftActive(this)) {
+                Toast.makeText(this, "Finaliza el turno antes de cambiar de repartidor", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            fetchAndShowActiveDriversDialog()
+        }
 
         btnToggleShift.setOnClickListener {
             if (PrefsStore.isShiftActive(this)) {
                 stopShiftService()
             } else {
-                val id = saveDriverIdFromInput() ?: return@setOnClickListener
-                PrefsStore.setDriverId(this, id)
+                val id = saveDriverProfileFromInputs() ?: return@setOnClickListener
                 ensureLocationPermissions {
+                    if (!ensureDeviceGpsEnabled()) return@ensureLocationPermissions
                     promptBatteryOptimizationOnce()
-                    startShiftService()
+                    startShiftService(id)
                 }
             }
         }
 
         btnForceRefresh.setOnClickListener {
-            val id = saveDriverIdFromInput() ?: return@setOnClickListener
-            PrefsStore.setDriverId(this, id)
+            val id = saveDriverProfileFromInputs() ?: return@setOnClickListener
             ensureLocationPermissions {
+                if (!ensureDeviceGpsEnabled()) return@ensureLocationPermissions
                 forceImmediateUpdate(id)
             }
         }
@@ -127,16 +166,144 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveDriverIdFromInput(): String? {
+    override fun onDestroy() {
+        oneShotExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun setupProfileSelectors() {
+        val vehicleAdapter = createDarkSpinnerAdapter(PrefsStore.VEHICLE_OPTIONS)
+        spVehicle.adapter = vehicleAdapter
+        val savedVehicleIdx = PrefsStore.VEHICLE_OPTIONS.indexOf(PrefsStore.getDriverVehicle(this))
+        if (savedVehicleIdx >= 0) spVehicle.setSelection(savedVehicleIdx)
+
+        val kitchenLabels = PrefsStore.KITCHEN_OPTIONS.map { it.second }
+        val kitchenAdapter = createDarkSpinnerAdapter(kitchenLabels)
+        spKitchen.adapter = kitchenAdapter
+        val savedKitchenIdx = PrefsStore.KITCHEN_OPTIONS.indexOfFirst { it.first == PrefsStore.getDriverKitchen(this) }
+        if (savedKitchenIdx >= 0) spKitchen.setSelection(savedKitchenIdx)
+
+        val saveListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val rawName = etDriverId.text.toString().trim()
+                if (rawName.isNotEmpty()) {
+                    val selectedVehicle = PrefsStore.VEHICLE_OPTIONS.getOrElse(spVehicle.selectedItemPosition) { PrefsStore.VEHICLE_OPTIONS[0] }
+                    val selectedKitchen = PrefsStore.KITCHEN_OPTIONS.getOrElse(spKitchen.selectedItemPosition) { PrefsStore.KITCHEN_OPTIONS[0] }.first
+                    PrefsStore.saveDriverProfile(this@MainActivity, rawName, selectedVehicle, selectedKitchen)
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        spVehicle.onItemSelectedListener = saveListener
+        spKitchen.onItemSelectedListener = saveListener
+    }
+
+    private fun createDarkSpinnerAdapter(items: List<String>): ArrayAdapter<String> {
+        return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.textSize = 13f
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent) as TextView
+                view.setTextColor(Color.WHITE)
+                view.setBackgroundColor(Color.parseColor("#111A28"))
+                view.setPadding(24, 20, 24, 20)
+                view.textSize = 14f
+                return view
+            }
+        }
+    }
+
+    private fun updateIdPreview(raw: String) {
+        val slug = PrefsStore.normalizeDriverId(raw)
+        tvNormalizedIdPreview.text = if (slug.isBlank()) {
+            "Saldrás en el mapa general con el nombre que escribas aquí"
+        } else {
+            "Identificador en mapa general: $slug"
+        }
+    }
+
+    private fun saveDriverProfileFromInputs(): String? {
         val raw = etDriverId.text.toString().trim()
-        if (raw.isEmpty()) {
-            Toast.makeText(this, "Escribe tu nombre o ID de repartidor primero", Toast.LENGTH_SHORT).show()
+        val slug = PrefsStore.normalizeDriverId(raw)
+        if (raw.isEmpty() || slug.isEmpty()) {
+            Toast.makeText(this, "Escribe tu nombre de repartidor para salir en el mapa", Toast.LENGTH_SHORT).show()
             etDriverId.requestFocus()
             return null
         }
-        val normalized = PrefsStore.normalizeDriverId(raw)
-        etDriverId.setText(normalized)
-        return normalized
+        val selectedVehicle = PrefsStore.VEHICLE_OPTIONS.getOrElse(spVehicle.selectedItemPosition) { PrefsStore.VEHICLE_OPTIONS[0] }
+        val selectedKitchen = PrefsStore.KITCHEN_OPTIONS.getOrElse(spKitchen.selectedItemPosition) { PrefsStore.KITCHEN_OPTIONS[0] }.first
+        val savedId = PrefsStore.saveDriverProfile(this, raw, selectedVehicle, selectedKitchen)
+        updateIdPreview(raw)
+        return savedId
+    }
+
+    private fun fetchAndShowActiveDriversDialog() {
+        Toast.makeText(this, "Consultando repartidores en el servidor...", Toast.LENGTH_SHORT).show()
+        oneShotExecutor.execute {
+            val items = mutableListOf<Triple<String, String, String>>()
+            try {
+                val url = URL("${PrefsStore.SERVER_URL}/api/drivers?t=${System.currentTimeMillis()}")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val arr = json.optJSONArray("drivers")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val id = obj.optString("driverId", "").trim()
+                            val name = obj.optString("driverName", "").ifBlank { id }
+                            val vehicle = obj.optString("vehicle", "")
+                            val kitchen = obj.optString("kitchenId", "")
+                            if (id.isNotBlank()) {
+                                items.add(Triple(name, vehicle, kitchen))
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (items.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Sin repartidores previos")
+                        .setMessage("Aún no hay repartidores activos en el servidor. Escribe tu nombre arriba (ej: Jeferson) y pulsa Iniciar Turno para aparecer en el mapa.")
+                        .setPositiveButton("Entendido", null)
+                        .show()
+                    return@runOnUiThread
+                }
+
+                val labels = items.map { (name, vehicle, _) ->
+                    if (vehicle.isNotBlank()) "$name ($vehicle)" else name
+                }.toTypedArray()
+
+                AlertDialog.Builder(this)
+                    .setTitle("Elige tu perfil de repartidor")
+                    .setItems(labels) { _, which ->
+                        val chosen = items[which]
+                        etDriverId.setText(chosen.first)
+                        val vIdx = PrefsStore.VEHICLE_OPTIONS.indexOf(chosen.second)
+                        if (vIdx >= 0) spVehicle.setSelection(vIdx)
+                        val kIdx = PrefsStore.KITCHEN_OPTIONS.indexOfFirst { it.first == chosen.third }
+                        if (kIdx >= 0) spKitchen.setSelection(kIdx)
+                        saveDriverProfileFromInputs()
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+        }
     }
 
     private fun hasFineLocationPermission(): Boolean {
@@ -144,6 +311,25 @@ class MainActivity : AppCompatActivity() {
             this,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun ensureDeviceGpsEnabled(): Boolean {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (LocationManagerCompat.isLocationEnabled(lm)) {
+            return true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("GPS del teléfono desactivado")
+            .setMessage("Activa la Ubicación (GPS) del teléfono para poder enviarla al mapa general.")
+            .setPositiveButton("Activar GPS") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+        return false
     }
 
     private fun ensureLocationPermissions(onReady: () -> Unit) {
@@ -216,14 +402,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startShiftService() {
+    private fun startShiftService(driverId: String) {
         val intent = Intent(this, LocationForegroundService::class.java).apply {
             action = LocationForegroundService.ACTION_START
         }
         ContextCompat.startForegroundService(this, intent)
         PrefsStore.setShiftActive(this, true)
         refreshUi()
-        Toast.makeText(this, "🟢 Turno iniciado: enviando GPS cada 10s", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "🟢 Turno iniciado ($driverId): enviando GPS cada 10s", Toast.LENGTH_SHORT).show()
     }
 
     private fun stopShiftService() {
@@ -238,36 +424,60 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("MissingPermission")
     private fun forceImmediateUpdate(driverId: String) {
-        tvLastStatus.text = "⏳ Leyendo satélites GPS y enviando..."
+        tvLastStatus.setTextColor(Color.parseColor("#38BDF8"))
+        tvLastStatus.text = "⏳ Leyendo satélites GPS y forzando envío..."
         if (PrefsStore.isShiftActive(this)) {
             val intent = Intent(this, LocationForegroundService::class.java).apply {
                 action = LocationForegroundService.ACTION_FORCE_PING
             }
             ContextCompat.startForegroundService(this, intent)
+            Toast.makeText(this, "🔄 Forzando actualización de ubicación...", Toast.LENGTH_SHORT).show()
             return
         }
 
-        // Si está fuera de turno, forzamos igualmente un envío puntual inmediato
+        val appCtx = applicationContext
+        val driverName = PrefsStore.getDriverName(appCtx)
+        val vehicle = PrefsStore.getDriverVehicle(appCtx)
+        val kitchenId = PrefsStore.getDriverKitchen(appCtx)
+
         val fused = LocationServices.getFusedLocationProviderClient(this)
         fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, CancellationTokenSource().token)
             .addOnSuccessListener { loc ->
                 val target = loc ?: readFallbackLocation()
                 if (target != null) {
                     oneShotExecutor.execute {
-                        LocationForegroundService.sendLocationHttp(this, driverId, target, forced = true)
+                        LocationForegroundService.sendLocationHttp(
+                            context = appCtx,
+                            driverId = driverId,
+                            driverName = driverName,
+                            vehicle = vehicle,
+                            kitchenId = kitchenId,
+                            loc = target,
+                            forced = true
+                        )
                     }
                 } else {
-                    tvLastStatus.text = "⚠️ No se obtuvo señal GPS. Activa la ubicación del teléfono."
+                    PrefsStore.saveLastPing(appCtx, "⚠️ No se obtuvo señal GPS. Sal al aire libre o activa el GPS.")
+                    refreshUi()
                 }
             }
             .addOnFailureListener {
                 val fallback = readFallbackLocation()
                 if (fallback != null) {
                     oneShotExecutor.execute {
-                        LocationForegroundService.sendLocationHttp(this, driverId, fallback, forced = true)
+                        LocationForegroundService.sendLocationHttp(
+                            context = appCtx,
+                            driverId = driverId,
+                            driverName = driverName,
+                            vehicle = vehicle,
+                            kitchenId = kitchenId,
+                            loc = fallback,
+                            forced = true
+                        )
                     }
                 } else {
-                    tvLastStatus.text = "⚠️ Error leyendo GPS. Reintenta al aire libre."
+                    PrefsStore.saveLastPing(appCtx, "⚠️ Error leyendo GPS. Reintenta al aire libre.")
+                    refreshUi()
                 }
             }
     }
@@ -276,8 +486,12 @@ class MainActivity : AppCompatActivity() {
     private fun readFallbackLocation(): android.location.Location? {
         return try {
             val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            val candidates = listOfNotNull(
+                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER),
+                lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER),
+                lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+            )
+            candidates.maxByOrNull { it.time }
         } catch (_: Exception) {
             null
         }
@@ -286,6 +500,10 @@ class MainActivity : AppCompatActivity() {
     private fun refreshUi() {
         val active = PrefsStore.isShiftActive(this)
         etDriverId.isEnabled = !active
+        spVehicle.isEnabled = !active
+        spKitchen.isEnabled = !active
+        btnPickExistingDriver.isEnabled = !active
+        btnPickExistingDriver.alpha = if (active) 0.45f else 1.0f
 
         if (active) {
             tvShiftBadge.text = "🟢 En Turno (10s)"
@@ -301,7 +519,16 @@ class MainActivity : AppCompatActivity() {
             btnToggleShift.setTextColor(Color.parseColor("#052E16"))
         }
 
-        tvLastStatus.text = PrefsStore.getLastStatus(this)
+        val statusMsg = PrefsStore.getLastStatus(this)
+        tvLastStatus.text = statusMsg
+        tvLastStatus.setTextColor(
+            when {
+                statusMsg.startsWith("⚠️") -> Color.parseColor("#FACC15")
+                statusMsg.startsWith("🛑") -> Color.parseColor("#CBD5E1")
+                statusMsg.startsWith("🟢") || statusMsg.startsWith("🔄") -> Color.parseColor("#4ADE80")
+                else -> Color.parseColor("#38BDF8")
+            }
+        )
 
         val lat = PrefsStore.getLastLat(this)
         val lon = PrefsStore.getLastLon(this)

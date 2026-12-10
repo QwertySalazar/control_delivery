@@ -1,6 +1,6 @@
 # 📱 APK Propia: Control Delivery Repartidor
 
-Aplicación Android nativa enfocada en **2 botones simples** y envío GPS forzado cada **10 segundos** en segundo plano (aunque la pantalla esté bloqueada o usando Google Maps / Waze):
+Aplicación Android nativa enfocada en **identificar al repartidor** (nombre, vehículo y cocina base, o elegir de los activos) y **2 botones simples** con envío GPS obligatorio cada **10 segundos** en segundo plano (aunque la pantalla esté bloqueada o usando Google Maps / Waze):
 
 1. **🟢 INICIAR TURNO Y ACTIVAR GPS** *(cambia a **🛑 FINALIZAR TURNO** cuando está activo)*
    - Inicia un `ForegroundService` con `PARTIAL_WAKE_LOCK` y solicita permisos de ubicación `"Permitir todo el tiempo"` + batería `"Sin restricciones"`.

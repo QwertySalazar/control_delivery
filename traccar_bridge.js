@@ -54,6 +54,20 @@ function parseBatteryPercent(rawBattery) {
 }
 
 /**
+ * Normaliza un identificador o nombre de repartidor a slug consistente sin tildes.
+ */
+function normalizeDriverId(raw) {
+  return (raw || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+/**
  * Extrae una o más posiciones GPS normalizadas desde peticiones OsmAnd (GET/POST)
  * o JSON moderno de Traccar Client v9+ (flutter_background_geolocation).
  */
@@ -66,7 +80,7 @@ function extractNormalizedLocations(queryData, bodyData) {
       ? { ...queryData, ...item }
       : { ...queryData, ...(bodyData && typeof bodyData === 'object' && !Array.isArray(bodyData) ? bodyData : {}) };
 
-    const rawId = (
+    const rawIdentifier = (
       merged.id ||
       merged.deviceid ||
       merged.deviceId ||
@@ -74,9 +88,15 @@ function extractNormalizedLocations(queryData, bodyData) {
       merged.uniqueId ||
       merged.driverId ||
       ''
-    ).toString().trim().toLowerCase();
+    ).toString().trim();
 
+    const rawId = normalizeDriverId(rawIdentifier);
     if (!rawId) continue;
+
+    const driverName = (merged.name || merged.driverName || '').toString().trim();
+    const vehicle = (merged.vehicle || '').toString().trim();
+    const kitchenId = (merged.kitchenId || merged.kitchen || '').toString().trim().toLowerCase();
+    const forced = merged.forced === 'true' || merged.forced === true;
 
     // Formato moderno Traccar Client (v9+): { device_id, location: { coords: {...} } | [...] }
     if (merged.location && typeof merged.location === 'object') {
@@ -97,6 +117,10 @@ function extractNormalizedLocations(queryData, bodyData) {
 
         results.push({
           driverId: rawId,
+          driverName: driverName || rawIdentifier,
+          vehicle,
+          kitchenId,
+          forced,
           lat,
           lon,
           speed: speedKmh,
@@ -118,7 +142,7 @@ function extractNormalizedLocations(queryData, bodyData) {
     const rawSpeed = parseFloat(merged.speed);
     let speedKmh = 0;
     if (!isNaN(rawSpeed) && rawSpeed > 0) {
-      if (merged.speedUnit === 'kmh' || source === 'web_portal') {
+      if (merged.speedUnit === 'kmh' || source === 'web_portal' || source === 'apk_custom') {
         speedKmh = Math.round(rawSpeed);
       } else if (merged.speedUnit === 'ms') {
         speedKmh = Math.round(rawSpeed * 3.6);
@@ -134,6 +158,10 @@ function extractNormalizedLocations(queryData, bodyData) {
 
     results.push({
       driverId: rawId,
+      driverName: driverName || rawIdentifier,
+      vehicle,
+      kitchenId,
+      forced,
       lat,
       lon,
       speed: speedKmh,
@@ -194,10 +222,11 @@ const server = http.createServer((req, res) => {
 
   // Endpoint para pausar / finalizar turno de un repartidor desde la APK
   if (pathname === '/pause') {
-    const driverId = (parsedUrl.query.id || parsedUrl.query.driverId || '').toString().trim().toLowerCase();
+    const driverId = normalizeDriverId(parsedUrl.query.id || parsedUrl.query.driverId || '');
     if (driverId) {
       if (lastDriverUpdates[driverId]) {
         lastDriverUpdates[driverId].isGpsActive = false;
+        lastDriverUpdates[driverId].timestamp = Date.now();
       }
       if (mqttClient && mqttClient.connected) {
         mqttClient.publish(MQTT_TOPIC, JSON.stringify({
@@ -291,6 +320,11 @@ const server = http.createServer((req, res) => {
         const payload = {
           type: 'GPS_UPDATE',
           driverId: loc.driverId,
+          driverName: loc.driverName || undefined,
+          vehicle: loc.vehicle || undefined,
+          kitchenId: loc.kitchenId || undefined,
+          forced: loc.forced || false,
+          isGpsActive: true,
           lat: loc.lat,
           lon: loc.lon,
           accuracy: loc.accuracy,
@@ -301,8 +335,12 @@ const server = http.createServer((req, res) => {
           source: loc.source
         };
 
+        const prev = lastDriverUpdates[loc.driverId];
         lastDriverUpdates[loc.driverId] = {
           ...payload,
+          driverName: loc.driverName || (prev && prev.driverName) || loc.driverId,
+          vehicle: loc.vehicle || (prev && prev.vehicle) || '',
+          kitchenId: loc.kitchenId || (prev && prev.kitchenId) || '',
           timeStr: new Date().toLocaleTimeString()
         };
 
@@ -326,10 +364,11 @@ const server = http.createServer((req, res) => {
     const driversListHtml = Object.keys(lastDriverUpdates).length > 0
       ? Object.entries(lastDriverUpdates).map(([id, d]) => {
           const ageSec = Math.max(0, Math.round((now - d.timestamp) / 1000));
-          const statusIcon = ageSec <= 25 ? '🟢' : (ageSec <= 60 ? '🟡' : '🔴');
+          const statusIcon = d.isGpsActive === false ? '🛑' : (ageSec <= 25 ? '🟢' : (ageSec <= 60 ? '🟡' : '🔴'));
+          const displayName = d.driverName || id.toUpperCase();
           return `
           <li style="margin-bottom:8px;">
-            ${statusIcon} <b>🛵 ${id.toUpperCase()}:</b> Lat ${d.lat.toFixed(4)}, Lon ${d.lon.toFixed(4)} |
+            ${statusIcon} <b>🛵 ${displayName}:</b> Lat ${d.lat.toFixed(4)}, Lon ${d.lon.toFixed(4)} |
             ⚡ ${d.speed} km/h | 🎯 ±${d.accuracy}m | 🔋 ${d.battery !== null ? d.battery + '%' : '--'} | ⏱️ hace ${ageSec}s (${d.timeStr})
           </li>
         `;

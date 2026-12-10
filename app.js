@@ -1554,8 +1554,50 @@ function initApp() {
     return [];
   }
 
+  function normalizeDriverKey(raw) {
+    return (raw || '')
+      .toString()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  }
+
+  function formatDriverDisplayName(rawId, explicitName) {
+    if (explicitName && explicitName.toString().trim()) {
+      return explicitName.toString().trim();
+    }
+    return (rawId || '')
+      .toString()
+      .trim()
+      .replace(/[_-]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ') || 'Repartidor';
+  }
+
+  function findMatchingDriver(driverId, driverName) {
+    const idKey = normalizeDriverKey(driverId);
+    const nameKey = normalizeDriverKey(driverName);
+    if (!idKey && !nameKey) return null;
+
+    return drivers.find(d => {
+      const dIdKey = normalizeDriverKey(d.id);
+      const dNameKey = normalizeDriverKey(d.name);
+      return (idKey && (dIdKey === idKey || dNameKey === idKey)) ||
+             (nameKey && (dNameKey === nameKey || dIdKey === nameKey));
+    }) || null;
+  }
+
   function getDriverSignalInfo(driver) {
     const lastTime = driver.lastGpsTime || driver.lastUpdate;
+    if (driver.isGpsActive === false) {
+      const ageLabel = lastTime ? ` (hace ${Math.max(0, Math.round((Date.now() - lastTime) / 1000))}s)` : '';
+      return { label: `🛑 Turno pausado${ageLabel}`, color: '#94a3b8', ageSec: null, isStale: true };
+    }
     if (!lastTime) {
       return { label: '⚪ Esperando señal GPS', color: '#94a3b8', ageSec: null, isStale: false };
     }
@@ -2042,13 +2084,10 @@ function initApp() {
       if (!data || !Array.isArray(data.drivers)) return;
 
       for (const d of data.drivers) {
-        const searchKey = (d.driverId || '').toString().toLowerCase().trim();
-        const existing = drivers.find(drv =>
-          drv.id.toLowerCase() === searchKey ||
-          drv.name.toLowerCase() === searchKey
-        );
+        const existing = findMatchingDriver(d.driverId, d.driverName);
         const incomingTs = d.timestamp || Date.now();
-        if (!existing || incomingTs > (existing.lastGpsTime || 0)) {
+        const activeStateChanged = d.isGpsActive !== undefined && existing && d.isGpsActive !== existing.isGpsActive;
+        if (!existing || incomingTs > (existing.lastGpsTime || 0) || activeStateChanged) {
           handleIncomingFleetEvent(d);
         }
       }
@@ -2206,12 +2245,9 @@ function initApp() {
         return;
       }
 
-      const searchKey = (data.driverId || '').toString().toLowerCase().trim();
-      let driver = drivers.find(d =>
-        d.id.toLowerCase() === searchKey ||
-        d.name.toLowerCase() === searchKey ||
-        (data.driver && d.name.toLowerCase() === (data.driver.name || '').toLowerCase())
-      );
+      const incomingName = data.driverName || (data.driver && data.driver.name) || '';
+      const validKitchen = data.kitchenId && COCINAS.some(c => c.id === data.kitchenId) ? data.kitchenId : null;
+      let driver = findMatchingDriver(data.driverId, incomingName);
 
       if (!driver && data.driver) {
         driver = { ...data.driver, source: incomingSource };
@@ -2219,13 +2255,13 @@ function initApp() {
         saveDrivers();
       } else if (!driver && data.driverId) {
         // Auto-registro instantáneo del repartidor al emitir desde la app Traccar / APK
-        const formattedName = searchKey.charAt(0).toUpperCase() + searchKey.slice(1);
+        const formattedName = formatDriverDisplayName(data.driverId, incomingName);
         driver = {
           id: data.driverId,
           name: formattedName,
-          vehicle: 'Moto 🛵',
-          status: 'disponible',
-          kitchenId: 'norte',
+          vehicle: data.vehicle || 'Moto 🛵',
+          status: data.isGpsActive === false ? 'inactivo' : 'disponible',
+          kitchenId: validKitchen || 'norte',
           lat: data.lat,
           lon: data.lon,
           accuracy: data.accuracy || 10,
@@ -2234,7 +2270,7 @@ function initApp() {
           phone: '',
           currentOrder: null,
           createdAt: Date.now(),
-          isGpsActive: true,
+          isGpsActive: data.isGpsActive !== false,
           lastGpsTime: Math.min(Date.now(), data.timestamp || Date.now()),
           source: incomingSource
         };
@@ -2250,8 +2286,28 @@ function initApp() {
 
       if (driver) {
         const eventTs = Math.min(Date.now(), data.timestamp || Date.now());
-        if (driver.lastGpsTime && eventTs < driver.lastGpsTime) {
+        const incomingGpsActive = data.isGpsActive !== false;
+        const activeStateChanged = driver.isGpsActive !== incomingGpsActive;
+        if (driver.lastGpsTime && eventTs < driver.lastGpsTime && !activeStateChanged) {
           return; // Ignorar paquetes más antiguos que la última señal recibida
+        }
+
+        let needsMarkerRefresh = false;
+        const nextName = incomingName ? formatDriverDisplayName(data.driverId, incomingName) : null;
+        if (nextName && nextName !== driver.name) {
+          driver.name = nextName;
+          needsMarkerRefresh = true;
+        }
+        if (data.vehicle && data.vehicle !== driver.vehicle) {
+          driver.vehicle = data.vehicle;
+          needsMarkerRefresh = true;
+        }
+        if (validKitchen && validKitchen !== driver.kitchenId) {
+          driver.kitchenId = validKitchen;
+        }
+        if (incomingGpsActive && driver.status === 'inactivo') {
+          driver.status = 'disponible';
+          needsMarkerRefresh = true;
         }
 
         driver.lat = data.lat;
@@ -2263,12 +2319,12 @@ function initApp() {
           driver.battery = data.battery;
         }
         driver.source = incomingSource;
-        driver.isGpsActive = true;
-        driver.lastGpsTime = eventTs;
+        driver.isGpsActive = incomingGpsActive;
+        driver.lastGpsTime = Math.max(driver.lastGpsTime || 0, eventTs);
         saveDrivers();
 
         let marker = driverMarkers[driver.id];
-        if (marker) {
+        if (marker && !needsMarkerRefresh) {
           marker.setLatLng([data.lat, data.lon]);
         } else {
           renderDriverMarkers();
@@ -2287,32 +2343,35 @@ function initApp() {
         renderDriversDrawer(currentDriverFilter);
       }
     } else if (data.type === 'GPS_PAUSED') {
-      const driver = drivers.find(d => d.id === data.driverId);
+      const driver = findMatchingDriver(data.driverId, data.driverName);
       if (driver) {
         driver.isGpsActive = false;
+        saveDrivers();
         renderDriversDrawer(currentDriverFilter);
       }
     } else if (data.type === 'STATUS_UPDATE') {
-      const driver = drivers.find(d => d.id === data.driverId);
+      const driver = findMatchingDriver(data.driverId);
       if (driver) {
         driver.status = data.status;
+        saveDrivers();
         renderDriverMarkers();
         renderDriversDrawer(currentDriverFilter);
 
-        if (activeLoggedDriver && activeLoggedDriver.id === data.driverId) {
+        if (activeLoggedDriver && activeLoggedDriver.id === driver.id) {
           activeLoggedDriver.status = data.status;
           updateDriverStatusGridUI(data.status);
         }
       }
     } else if (data.type === 'ORDER_ASSIGNED') {
-      const driver = drivers.find(d => d.id === data.driverId);
+      const driver = findMatchingDriver(data.driverId);
       if (driver) {
         driver.status = 'en_reparto';
         driver.currentOrder = data.order;
+        saveDrivers();
         renderDriverMarkers();
         renderDriversDrawer(currentDriverFilter);
 
-        if (activeLoggedDriver && activeLoggedDriver.id === data.driverId) {
+        if (activeLoggedDriver && activeLoggedDriver.id === driver.id) {
           activeLoggedDriver.status = 'en_reparto';
           activeLoggedDriver.currentOrder = data.order;
           renderDriverPortalOrder();
@@ -2321,10 +2380,11 @@ function initApp() {
         }
       }
     } else if (data.type === 'ORDER_DELIVERED') {
-      const driver = drivers.find(d => d.id === data.driverId);
+      const driver = findMatchingDriver(data.driverId);
       if (driver) {
         driver.status = 'disponible';
         driver.currentOrder = null;
+        saveDrivers();
         renderDriverMarkers();
         renderDriversDrawer(currentDriverFilter);
         showToast(`✅ ${driver.name} ha marcado su pedido como ENTREGADO`);
@@ -2834,6 +2894,9 @@ function initApp() {
       lastBridgePingTime = now;
       const qs = new URLSearchParams({
         id: activeLoggedDriver.id,
+        name: activeLoggedDriver.name,
+        vehicle: activeLoggedDriver.vehicle || 'Moto 🛵',
+        kitchenId: activeLoggedDriver.kitchenId || 'norte',
         lat: lat.toFixed(6),
         lon: lon.toFixed(6),
         accuracy: String(Math.round(accuracy || 10)),

@@ -44,7 +44,15 @@ class LocationForegroundService : Service() {
         private const val CHANNEL_ID = "control_delivery_gps_channel"
         private const val NOTIFICATION_ID = 1001
 
-        fun sendLocationHttp(context: Context, driverId: String, loc: Location, forced: Boolean) {
+        fun sendLocationHttp(
+            context: Context,
+            driverId: String,
+            driverName: String,
+            vehicle: String,
+            kitchenId: String,
+            loc: Location,
+            forced: Boolean
+        ) {
             val speedKmh = if (loc.hasSpeed()) Math.round(loc.speed * 3.6f) else 0
             val accuracy = if (loc.hasAccuracy()) Math.round(loc.accuracy) else 10
             val bearing = if (loc.hasBearing()) Math.round(loc.bearing) else 0
@@ -52,6 +60,15 @@ class LocationForegroundService : Service() {
 
             val query = buildString {
                 append("id=").append(URLEncoder.encode(driverId, "UTF-8"))
+                if (driverName.isNotBlank()) {
+                    append("&name=").append(URLEncoder.encode(driverName, "UTF-8"))
+                }
+                if (vehicle.isNotBlank()) {
+                    append("&vehicle=").append(URLEncoder.encode(vehicle, "UTF-8"))
+                }
+                if (kitchenId.isNotBlank()) {
+                    append("&kitchenId=").append(URLEncoder.encode(kitchenId, "UTF-8"))
+                }
                 append("&lat=").append(String.format(Locale.US, "%.6f", loc.latitude))
                 append("&lon=").append(String.format(Locale.US, "%.6f", loc.longitude))
                 append("&speed=").append(speedKmh)
@@ -61,6 +78,7 @@ class LocationForegroundService : Service() {
                 if (batteryPct != null) {
                     append("&batt=").append(batteryPct)
                 }
+                append("&forced=").append(forced)
                 append("&source=apk_custom")
             }
 
@@ -91,7 +109,7 @@ class LocationForegroundService : Service() {
                 } else {
                     PrefsStore.saveLastPing(
                         context = context,
-                        statusMsg = "⚠️ Servidor HTTP $code • $timeStr",
+                        statusMsg = "⚠️ Servidor HTTP $code • $timeStr (pulsa Actualizar si persiste)",
                         lat = loc.latitude,
                         lon = loc.longitude,
                         accuracy = accuracy,
@@ -100,10 +118,10 @@ class LocationForegroundService : Service() {
                         incrementCount = false
                     )
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 PrefsStore.saveLastPing(
                     context = context,
-                    statusMsg = "⚠️ Sin red (reintentando en 10s) • $timeStr",
+                    statusMsg = "⚠️ Error de red (reintentando en 10s) • $timeStr",
                     lat = loc.latitude,
                     lon = loc.longitude,
                     accuracy = accuracy,
@@ -136,17 +154,13 @@ class LocationForegroundService : Service() {
     private var lastLocation: Location? = null
 
     @Volatile
-    private var lastSentAtMs: Long = 0L
+    private var lastLocationAtMs: Long = 0L
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
             lastLocation = loc
-            val now = System.currentTimeMillis()
-            if (now - lastSentAtMs >= 9_000L) {
-                lastSentAtMs = now
-                dispatchLocationPing(loc, forced = false)
-            }
+            lastLocationAtMs = System.currentTimeMillis()
         }
     }
 
@@ -163,11 +177,20 @@ class LocationForegroundService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_FORCE_PING -> {
+                if (PrefsStore.getDriverId(this).isBlank()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 promoteToForeground()
                 requestImmediateFixAndSend(forced = true)
                 return START_STICKY
             }
             ACTION_START, null -> {
+                if (PrefsStore.getDriverId(this).isBlank()) {
+                    PrefsStore.setShiftActive(this, false)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 promoteToForeground()
                 startTrackingLoop()
                 return START_STICKY
@@ -180,11 +203,13 @@ class LocationForegroundService : Service() {
 
     override fun onDestroy() {
         cleanupResources()
+        networkExecutor.shutdownNow()
         super.onDestroy()
     }
 
     private fun promoteToForeground() {
-        val notification = buildNotification("🟢 Turno activo • Enviando GPS cada 10s")
+        val driverName = PrefsStore.getDriverName(this).ifBlank { "Repartidor" }
+        val notification = buildNotification("🛵 $driverName • Enviando GPS cada 10s")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -201,8 +226,8 @@ class LocationForegroundService : Service() {
         PrefsStore.setShiftActive(this, true)
         acquireWakeLock()
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, PrefsStore.INTERVAL_MS)
-            .setMinUpdateIntervalMillis(5_000L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5_000L)
+            .setMinUpdateIntervalMillis(4_000L)
             .setMinUpdateDistanceMeters(0f)
             .setMaxUpdateDelayMillis(0L)
             .setWaitForAccurateLocation(false)
@@ -214,12 +239,15 @@ class LocationForegroundService : Service() {
         } catch (_: Exception) {
         }
 
-        // Temporizador fijo cada 10s para garantizar el envío incluso si el repartidor está detenido
+        // Temporizador estricto cada 10s para garantizar el envío obligatorio incluso detenido
         scheduler?.shutdownNow()
         scheduler = Executors.newSingleThreadScheduledExecutor().apply {
             scheduleAtFixedRate({
-                val now = System.currentTimeMillis()
-                if (now - lastSentAtMs >= 9_000L) {
+                val cached = lastLocation
+                val ageMs = System.currentTimeMillis() - lastLocationAtMs
+                if (cached != null && ageMs in 0L..9_000L) {
+                    dispatchLocationPing(cached, forced = false)
+                } else {
                     requestImmediateFixAndSend(forced = false)
                 }
             }, 0L, PrefsStore.INTERVAL_MS, TimeUnit.MILLISECONDS)
@@ -237,25 +265,29 @@ class LocationForegroundService : Service() {
                     val chosen = fresh ?: lastLocation ?: readSystemLastKnownLocation()
                     if (chosen != null) {
                         lastLocation = chosen
-                        lastSentAtMs = System.currentTimeMillis()
+                        lastLocationAtMs = System.currentTimeMillis()
                         dispatchLocationPing(chosen, forced)
                     } else {
-                        PrefsStore.saveLastPing(this, "⚠️ Buscando señal GPS...")
+                        PrefsStore.saveLastPing(this, "⚠️ Sin señal GPS. Revisa que la Ubicación esté activada.")
                         sendBroadcast(Intent(PrefsStore.ACTION_STATUS_BROADCAST).setPackage(packageName))
                     }
                 }
                 .addOnFailureListener {
                     val fallback = lastLocation ?: readSystemLastKnownLocation()
                     if (fallback != null) {
-                        lastSentAtMs = System.currentTimeMillis()
                         dispatchLocationPing(fallback, forced)
+                    } else {
+                        PrefsStore.saveLastPing(this, "⚠️ Error leyendo GPS. Pulsa Actualizar al aire libre.")
+                        sendBroadcast(Intent(PrefsStore.ACTION_STATUS_BROADCAST).setPackage(packageName))
                     }
                 }
         } catch (_: Exception) {
             val fallback = lastLocation ?: readSystemLastKnownLocation()
             if (fallback != null) {
-                lastSentAtMs = System.currentTimeMillis()
                 dispatchLocationPing(fallback, forced)
+            } else {
+                PrefsStore.saveLastPing(this, "⚠️ Permiso o GPS desactivado en el teléfono.")
+                sendBroadcast(Intent(PrefsStore.ACTION_STATUS_BROADCAST).setPackage(packageName))
             }
         }
     }
@@ -264,13 +296,12 @@ class LocationForegroundService : Service() {
     private fun readSystemLastKnownLocation(): Location? {
         return try {
             val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val gps = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            val net = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            when {
-                gps != null && net != null -> if (gps.time >= net.time) gps else net
-                gps != null -> gps
-                else -> net
-            }
+            val candidates = listOfNotNull(
+                lm.getLastKnownLocation(LocationManager.GPS_PROVIDER),
+                lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER),
+                lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+            )
+            candidates.maxByOrNull { it.time }
         } catch (_: Exception) {
             null
         }
@@ -279,8 +310,19 @@ class LocationForegroundService : Service() {
     private fun dispatchLocationPing(loc: Location, forced: Boolean) {
         val driverId = PrefsStore.getDriverId(this)
         if (driverId.isBlank()) return
+        val driverName = PrefsStore.getDriverName(this)
+        val vehicle = PrefsStore.getDriverVehicle(this)
+        val kitchenId = PrefsStore.getDriverKitchen(this)
         networkExecutor.execute {
-            sendLocationHttp(this, driverId, loc, forced)
+            sendLocationHttp(
+                context = applicationContext,
+                driverId = driverId,
+                driverName = driverName,
+                vehicle = vehicle,
+                kitchenId = kitchenId,
+                loc = loc,
+                forced = forced
+            )
         }
     }
 
