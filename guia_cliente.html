@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control Delivery — Qué es y cómo funciona</title>
+  <style>
+    @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: #e2e8f0;
+      --soft: #f8fafc;
+      --blue: #2563eb;
+      --amber: #d97706;
+      --green: #059669;
+      --red: #dc2626;
+      --violet: #7c3aed;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: var(--ink);
+      font-size: 10.5pt;
+      line-height: 1.5;
+      margin: 0;
+      background: #fff;
+    }
+    .page { max-width: 820px; margin: 0 auto; padding: 24px; }
+    @media print { .page { padding: 0; max-width: none; } }
+
+    h1, h2, h3 { line-height: 1.2; margin: 0; }
+    h2 {
+      font-size: 17pt;
+      margin: 26px 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 2px solid var(--ink);
+      break-after: avoid;
+    }
+    h2 .num {
+      display: inline-block; min-width: 30px; height: 30px; line-height: 30px;
+      text-align: center; border-radius: 8px; background: var(--ink); color: #fff;
+      font-size: 13pt; margin-right: 8px;
+    }
+    h3 { font-size: 12pt; margin: 16px 0 6px; break-after: avoid; }
+    p { margin: 0 0 8px; }
+    ul, ol { margin: 0 0 8px; padding-left: 20px; }
+    li { margin-bottom: 3px; }
+    .muted { color: var(--muted); }
+    .break { break-before: page; }
+    .avoid { break-inside: avoid; }
+
+    /* Portada */
+    .cover {
+      min-height: 250mm;
+      display: flex; flex-direction: column; justify-content: center;
+      border-left: 8px solid var(--ink);
+      padding-left: 28px;
+    }
+    .cover .tag { font-size: 10pt; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    .cover h1 { font-size: 36pt; margin: 10px 0 6px; }
+    .cover .sub { font-size: 15pt; color: var(--muted); margin-bottom: 28px; }
+    .cover .kitchens { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 30px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 10pt; border: 1.5px solid; }
+    .chip.blue { color: var(--blue); border-color: var(--blue); background: #eff6ff; }
+    .chip.amber { color: var(--amber); border-color: var(--amber); background: #fffbeb; }
+    .chip.green { color: var(--green); border-color: var(--green); background: #ecfdf5; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .cover .index { border-top: 1px solid var(--line); padding-top: 16px; columns: 2; font-size: 10.5pt; }
+    .cover .index div { margin-bottom: 4px; break-inside: avoid; }
+
+    /* Cajas */
+    .box { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); margin: 10px 0; break-inside: avoid; }
+    .box.info { border-left: 5px solid var(--blue); }
+    .box.ok { border-left: 5px solid var(--green); background: #f0fdf4; }
+    .box.warn { border-left: 5px solid var(--amber); background: #fffbeb; }
+    .box b.t { display: block; margin-bottom: 4px; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; break-inside: avoid; }
+    .card h4 { margin: 0 0 4px; font-size: 11pt; }
+    .card .ico { font-size: 20pt; line-height: 1; margin-bottom: 6px; }
+
+    /* Diagrama de arquitectura */
+    .flow { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr; align-items: stretch; margin: 14px 0 6px; break-inside: avoid; }
+    .node { border: 2px solid var(--ink); border-radius: 12px; padding: 12px 10px; text-align: center; background: #fff; }
+    .node .ico { font-size: 24pt; }
+    .node h4 { margin: 4px 0 2px; font-size: 11pt; }
+    .node p { font-size: 9pt; color: var(--muted); margin: 0; }
+    .arrow { display: flex; align-items: center; justify-content: center; font-size: 20pt; color: var(--muted); }
+    .flow-caption { display: grid; grid-template-columns: 1fr 44px 1fr 44px 1fr; font-size: 8.5pt; color: var(--muted); text-align: center; margin-bottom: 10px; }
+    .flow-caption span:nth-child(2), .flow-caption span:nth-child(4) { visibility: hidden; }
+    .watch { margin-top: 8px; border: 2px dashed var(--violet); border-radius: 12px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; break-inside: avoid; }
+    .watch .ico { font-size: 22pt; }
+
+    /* Pasos */
+    .steps { counter-reset: s; list-style: none; padding: 0; margin: 8px 0; }
+    .steps > li { counter-increment: s; position: relative; padding: 8px 10px 8px 46px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 7px; break-inside: avoid; }
+    .steps > li::before {
+      content: counter(s); position: absolute; left: 10px; top: 8px;
+      width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff;
+      font-weight: 800; text-align: center; line-height: 26px; font-size: 10.5pt;
+    }
+    .steps.violet > li::before { background: var(--violet); }
+    .steps.green > li::before { background: var(--green); }
+    .steps > li b.t { display: block; }
+
+    code, .kbd {
+      font-family: Consolas, "Cascadia Mono", monospace; font-size: 9.5pt;
+      background: #f1f5f9; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px;
+      word-break: break-all;
+    }
+    .btnlike { display: inline-block; font-weight: 700; padding: 1px 8px; border-radius: 6px; background: #e2e8f0; font-size: 9.5pt; }
+
+    table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 9.8pt; break-inside: avoid; }
+    th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; }
+
+    /* Línea de tiempo */
+    .timeline { border-left: 3px solid var(--ink); margin: 8px 0 8px 8px; padding-left: 16px; }
+    .timeline .ev { position: relative; margin-bottom: 10px; break-inside: avoid; }
+    .timeline .ev::before { content: ""; position: absolute; left: -23px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--ink); }
+    .timeline .when { font-weight: 800; }
+
+    /* Simulación de pantalla de móvil */
+    .phone { border: 2px solid var(--ink); border-radius: 18px; padding: 12px; background: #0b111a; color: #fff; font-size: 9pt; max-width: 250px; margin: 0 auto; break-inside: avoid; }
+    .phone .field { background: #182232; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; color: #cbd5e1; }
+    .phone .big { border-radius: 10px; padding: 10px; text-align: center; font-weight: 800; margin-bottom: 6px; }
+    .phone .g { background: #22c55e; color: #052e16; }
+    .phone .b { background: #1e3a5f; color: #bae6fd; }
+    .phone .s { color: #4ade80; font-size: 8.5pt; text-align: center; }
+
+    .footer-note { margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 9pt; color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ===================== PORTADA ===================== -->
+  <section class="cover">
+    <div class="tag">Documento para el cliente</div>
+    <h1>Control Delivery</h1>
+    <div class="sub">Qué es, qué hace y cómo funciona, paso a paso</div>
+    <div class="kitchens">
+      <span class="chip blue"><span class="dot" style="background:#2563eb"></span>Cocina Norte · 40 zonas</span>
+      <span class="chip amber"><span class="dot" style="background:#d97706"></span>Cocina Fuencarral · 16 zonas</span>
+      <span class="chip green"><span class="dot" style="background:#059669"></span>Cocina Alcorcón · 35 zonas</span>
+    </div>
+    <div class="index">
+      <div><b>1.</b> Resumen en un minuto</div>
+      <div><b>2.</b> Las piezas del sistema</div>
+      <div><b>3.</b> El mapa de la central</div>
+      <div><b>4.</b> La app del repartidor</div>
+      <div><b>5.</b> El servidor y UptimeRobot</div>
+      <div><b>6.</b> Un día de trabajo típico</div>
+      <div><b>7.</b> Costes y requisitos</div>
+      <div><b>8.</b> Próximas mejoras</div>
+      <div><b>9.</b> Preguntas frecuentes</div>
+    </div>
+  </section>
+
+  <!-- ===================== 1. RESUMEN ===================== -->
+  <h2 class="break"><span class="num">1</span>Resumen en un minuto</h2>
+  <p><b>Control Delivery</b> es una herramienta para organizar el reparto a domicilio desde tres cocinas de Madrid. Resuelve tres preguntas que la central se hace cada día:</p>
+
+  <div class="grid3">
+    <div class="card">
+      <div class="ico">🗺️</div>
+      <h4>¿Qué cocina atiende este pedido?</h4>
+      <p class="muted">Escribes un código postal o una dirección y el mapa te dice qué cocina tiene asignada esa zona y a qué distancia está.</p>
+    </div>
+    <div class="card">
+      <div class="ico">🛵</div>
+      <h4>¿Dónde están mis repartidores?</h4>
+      <p class="muted">Cada repartidor aparece en el mapa y su posición se actualiza sola cada 10 segundos, aunque tenga el móvil bloqueado en el bolsillo.</p>
+    </div>
+    <div class="card">
+      <div class="ico">⭐</div>
+      <h4>¿Quién está más cerca?</h4>
+      <p class="muted">Para cada zona, el sistema propone el repartidor más adecuado según su distancia y si está libre, en ruta o en cocina.</p>
+    </div>
+  </div>
+
+  <div class="box info">
+    <b class="t">En una frase</b>
+    El repartidor pulsa <b>un botón</b> en su móvil al empezar el turno, y la central lo ve moverse en el mapa en tiempo real, junto con las zonas de reparto de cada cocina.
+  </div>
+
+  <!-- ===================== 2. PIEZAS ===================== -->
+  <h2><span class="num">2</span>Las piezas del sistema</h2>
+  <p>El sistema tiene tres piezas y un "vigilante" que mantiene el servidor despierto:</p>
+
+  <div class="flow">
+    <div class="node">
+      <div class="ico">📱</div>
+      <h4>App del repartidor</h4>
+      <p>App Android propia. Envía la ubicación cada 10 s.</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="node">
+      <div class="ico">☁️</div>
+      <h4>Servidor puente</h4>
+      <p>Recibe las ubicaciones y las reparte al instante. Alojado en Render.</p>
+    </div>
+    <div class="arrow">➜</div>
+    <div class="node">
+      <div class="ico">🖥️</div>
+      <h4>Mapa de la central</h4>
+      <p>Página web que se abre en cualquier navegador.</p>
+    </div>
+  </div>
+
+  <div class="watch">
+    <div class="ico">⏰</div>
+    <div><b>UptimeRobot (el vigilante):</b> un servicio gratuito que visita el servidor cada 5 minutos para que no "se duerma". Así la primera ubicación del día llega al momento, sin esperas. Se explica paso a paso en el apartado 5.</div>
+  </div>
+
+  <table>
+    <tr><th style="width:24%">Pieza</th><th>Quién la usa</th><th>Dónde está</th></tr>
+    <tr><td>📱 App del repartidor</td><td>Cada repartidor, en su móvil Android</td><td>Se instala con un archivo <code>.apk</code> que se envía por WhatsApp</td></tr>
+    <tr><td>☁️ Servidor puente</td><td>Nadie directamente: funciona solo</td><td><code>https://traccar-bridge.onrender.com</code></td></tr>
+    <tr><td>🖥️ Mapa de la central</td><td>Encargados y despachadores</td><td><code>https://qwertysalazar.github.io/control_delivery/</code></td></tr>
+    <tr><td>⏰ UptimeRobot</td><td>Se configura una vez y se olvida</td><td><code>https://uptimerobot.com</code></td></tr>
+  </table>
+
+  <!-- ===================== 3. MAPA ===================== -->
+  <h2 class="break"><span class="num">3</span>El mapa de la central</h2>
+  <p>Es una página web: no hay que instalar nada. Funciona en ordenador, tablet o móvil.</p>
+
+  <h3>3.1 Zonas de reparto por cocina</h3>
+  <p>El mapa pinta los <b>91 códigos postales</b> en los que se reparte, cada uno con el color de la cocina que lo atiende:</p>
+  <table>
+    <tr><th>Cocina</th><th>Dirección</th><th>Color</th><th>Zonas</th></tr>
+    <tr><td><b>Cocina Norte</b></td><td>Av. de 25 de Septiembre, 8 (28027, San Blas)</td><td style="color:var(--blue);font-weight:700">Azul</td><td>40 (centro y este de Madrid, Coslada, San Fernando y Paracuellos)</td></tr>
+    <tr><td><b>Cocina Fuencarral</b></td><td>C/ Sangenjo, 29 (28034, La Paz)</td><td style="color:var(--amber);font-weight:700">Ámbar</td><td>16 (norte de Madrid, Alcobendas, San Sebastián de los Reyes)</td></tr>
+    <tr><td><b>Cocina Alcorcón</b></td><td>Plaza Príncipes de España, 2 (28924)</td><td style="color:var(--green);font-weight:700">Verde</td><td>35 (sur y suroeste de Madrid, Alcorcón, Móstoles, Leganés, Getafe y alrededores)</td></tr>
+  </table>
+  <p>Con los botones de arriba se puede ver <b>todo junto</b>, <b>solo una cocina</b> o <b>solo Madrid capital</b>.</p>
+
+  <h3>3.2 Qué se puede hacer en el mapa</h3>
+  <div class="grid2">
+    <div class="card"><h4>🔍 Buscar</h4><p class="muted">Por código postal (28027 o simplemente "27"), por barrio, por calle o por dirección exacta. También se pueden buscar cocinas y repartidores por su nombre.</p></div>
+    <div class="card"><h4>📮 Ficha de la zona</h4><p class="muted">Al pasar el ratón sobre una zona aparece una ficha grande con el código postal, el barrio, la cocina asignada y la distancia hasta ella.</p></div>
+    <div class="card"><h4>⚠️ Aviso de frontera</h4><p class="muted">Si una dirección está a menos de 250 m del límite con otro código postal, el mapa lo avisa e ilumina la zona vecina, para evitar errores de asignación.</p></div>
+    <div class="card"><h4>🍳 Ranking de cocinas</h4><p class="muted">Para cualquier zona muestra las tres cocinas ordenadas: primero la asignada, después las demás por cercanía. Además traza una línea directa hasta la elegida.</p></div>
+    <div class="card"><h4>🛣️ Calles y zonas vecinas</h4><p class="muted">Un panel opcional con las calles principales de cada código postal y los códigos que tiene alrededor.</p></div>
+    <div class="card"><h4>🖨️ Láminas imprimibles</h4><p class="muted">Planos por cocina y "fusiones" (Norte + Fuencarral, Norte + Alcorcón) listos para imprimir y colgar en cocina.</p></div>
+  </div>
+
+  <h3>3.3 La flota en tiempo real</h3>
+  <p>El botón <span class="btnlike">🛵 Flota</span> abre la lista de repartidores. Cada uno aparece en el mapa con un icono según su vehículo (🛵 🚴 🚗 🛴) y un indicador de señal:</p>
+  <table>
+    <tr><th style="width:28%">Indicador</th><th>Significado</th></tr>
+    <tr><td>🟢 En vivo</td><td>Última ubicación hace menos de 25 segundos</td></tr>
+    <tr><td>🟡 Señal lenta</td><td>Entre 25 y 60 segundos (por ejemplo, un túnel o poca cobertura)</td></tr>
+    <tr><td>🔴 Sin señal</td><td>Más de un minuto sin recibir ubicación</td></tr>
+    <tr><td>🛑 Turno pausado</td><td>El repartidor ha pulsado "Finalizar turno"</td></tr>
+  </table>
+  <p>También se ve su estado de trabajo (<b>🟢 Libre · 🟡 En ruta · 🔵 En cocina</b>), su velocidad, su batería y la estela del recorrido reciente. Al seleccionar una zona, la ficha propone el <b>repartidor más adecuado</b> y ofrece los botones <span class="btnlike">✅ Asignar pedido</span> y <span class="btnlike">📍 Localizar</span>.</p>
+
+  <!-- ===================== 4. APP REPARTIDOR ===================== -->
+  <h2 class="break"><span class="num">4</span>La app del repartidor</h2>
+  <p>Es una app Android propia, pensada para ser <b>lo más simple posible</b>: el repartidor escribe su nombre y pulsa un botón.</p>
+
+  <div class="grid2" style="align-items:start">
+    <div>
+      <h3 style="margin-top:0">Paso a paso (solo la primera vez)</h3>
+      <ol class="steps green">
+        <li><b class="t">Instalar</b>La central le envía por WhatsApp el archivo <code>ControlDeliveryRepartidor.apk</code>. Al abrirlo, Android pide permitir "instalar apps de origen desconocido": se acepta.</li>
+        <li><b class="t">Identificarse</b>Escribe su nombre (ej. <i>Andrés Vega</i>), elige su vehículo y su cocina base.</li>
+        <li><b class="t">Dar permisos</b>Ubicación: <b>"Permitir todo el tiempo"</b>. Batería: <b>"Sin restricciones"</b>. Así sigue enviando con la pantalla apagada o mientras usa Google Maps o Waze.</li>
+      </ol>
+    </div>
+    <div class="phone">
+      <div style="font-weight:800;margin-bottom:8px">🛵 Control Delivery</div>
+      <div class="field">👤 Andrés Vega</div>
+      <div class="field">🛵 Moto · 🍳 Cocina Norte</div>
+      <div class="big g">🟢 INICIAR TURNO Y ACTIVAR GPS<br><span style="font-weight:600;font-size:8pt">Envío automático cada 10 seg</span></div>
+      <div class="big b">🔄 ACTUALIZAR UBICACIÓN AHORA</div>
+      <div class="s">🟢 Enviado auto (10s) • 12:41:05 (OK)</div>
+    </div>
+  </div>
+
+  <h3>Cada día</h3>
+  <ol class="steps green">
+    <li><b class="t">Al empezar: 🟢 Iniciar turno</b>Desde ese momento la app envía su ubicación cada 10 segundos, también con el móvil bloqueado. Aparece una notificación fija "GPS Activo" para que sepa que está funcionando.</li>
+    <li><b class="t">Si algo falla: 🔄 Actualizar ubicación ahora</b>Fuerza una lectura del GPS y la envía en ese instante. Sirve, por ejemplo, después de perder cobertura.</li>
+    <li><b class="t">Al terminar: 🛑 Finalizar turno</b>Deja de enviar la ubicación y en el mapa aparece como "Turno pausado".</li>
+  </ol>
+
+  <div class="box ok">
+    <b class="t">¿Cómo se generan nuevas versiones de la app?</b>
+    No hace falta un ordenador especial. Cada vez que se modifica el código de la app en GitHub, se genera automáticamente un nuevo archivo <code>.apk</code> en unos 2 minutos (pestaña <i>Actions</i> → <i>Artifacts</i>).
+  </div>
+
+  <!-- ===================== 5. SERVIDOR + UPTIMEROBOT ===================== -->
+  <h2 class="break"><span class="num">5</span>El servidor y UptimeRobot</h2>
+
+  <h3>5.1 ¿Para qué sirve el servidor puente?</h3>
+  <p>Los móviles de los repartidores no pueden hablar directamente con el mapa. El <b>servidor puente</b> recibe cada ubicación y la reenvía al instante a todos los mapas abiertos. También guarda la última posición de cada repartidor, para que al abrir el mapa se vea a todos enseguida.</p>
+  <p>Tiene una página de estado que se puede abrir en cualquier navegador: <code>https://traccar-bridge.onrender.com</code>. Muestra los repartidores activos, cuándo enviaron por última vez y cuántas señales se han recibido.</p>
+
+  <h3>5.2 El problema: Render "se duerme"</h3>
+  <div class="box warn">
+    <b class="t">Plan gratuito de Render</b>
+    Si el servidor pasa <b>15 minutos sin recibir visitas</b>, Render lo pone en reposo. La siguiente petición lo despierta, pero tarda <b>unos 50 segundos o más</b>. En el panel de Render aparece el aviso <i>"Your free instance will spin down with inactivity…"</i>. <b>No es un error</b>: es como funciona el plan gratuito.
+  </div>
+  <p>Mientras haya repartidores enviando o el mapa esté abierto, el servidor no se duerme. El problema aparece a primera hora de la mañana o después de un rato sin actividad: el primer repartidor que inicia turno tarda casi un minuto en aparecer.</p>
+
+  <h3>5.3 La solución: UptimeRobot</h3>
+  <p><b>UptimeRobot</b> es un servicio gratuito que visita una dirección web cada pocos minutos para comprobar que funciona. Si lo configuramos para visitar el servidor cada <b>5 minutos</b>, este nunca llega a los 15 minutos de inactividad y <b>no se duerme</b>. Además, si el servidor se cae, UptimeRobot avisa por correo.</p>
+
+  <h3>5.4 Configurar UptimeRobot paso a paso (unos 5 minutos, solo una vez)</h3>
+  <ol class="steps violet">
+    <li><b class="t">Crear la cuenta</b>Entrar en <code>https://uptimerobot.com</code>, pulsar <span class="btnlike">Register for FREE</span> y registrarse con un correo de la empresa. Confirmar el correo.</li>
+    <li><b class="t">Crear un monitor</b>En el panel, pulsar <span class="btnlike">+ New monitor</span> (o <i>Add New Monitor</i>).</li>
+    <li><b class="t">Tipo de monitor</b>Elegir <b>HTTP(s)</b> (también llamado <i>"HTTP / website monitoring"</i>).</li>
+    <li><b class="t">Nombre</b>En <i>Friendly Name</i> escribir, por ejemplo: <code>Control Delivery - Servidor GPS</code>.</li>
+    <li><b class="t">Dirección a vigilar</b>En <i>URL</i> pegar exactamente:<br><code>https://traccar-bridge.onrender.com/health</code><br><span class="muted">(<code>/health</code> es una página ligera creada para esto: responde "ok" sin gastar recursos).</span></li>
+    <li><b class="t">Frecuencia</b>En <i>Monitoring Interval</i> elegir <b>5 minutos</b> (el mínimo del plan gratuito, y menos que los 15 minutos de Render).</li>
+    <li><b class="t">Avisos</b>En <i>Alert Contacts</i> marcar el correo de la persona responsable, para recibir un aviso si el servidor deja de responder.</li>
+    <li><b class="t">Guardar</b>Pulsar <span class="btnlike">Create Monitor</span>. En unos minutos el monitor aparece en verde con el estado <b>Up</b>.</li>
+  </ol>
+
+  <div class="box ok">
+    <b class="t">¿Cómo comprobar que funciona?</b>
+    <ul style="margin:4px 0 0">
+      <li>En UptimeRobot, el monitor debe estar en verde (<b>Up</b>) y con un porcentaje de disponibilidad cercano al 100 %.</li>
+      <li>Al abrir <code>https://traccar-bridge.onrender.com/health</code> en el navegador debe responder al instante con algo como <code>{"status":"ok", ...}</code>.</li>
+      <li>En el panel de Render, en <i>Logs</i>, se verán visitas periódicas cada 5 minutos.</li>
+    </ul>
+  </div>
+
+  <div class="box info avoid">
+    <b class="t">A tener en cuenta</b>
+    <ul style="margin:4px 0 0">
+      <li><b>Horas gratuitas de Render:</b> el plan gratuito incluye unas 750 horas al mes, suficientes para <b>un</b> servicio encendido 24/7 (un mes tiene como máximo 744 horas). Si en la misma cuenta hubiera otros servicios gratuitos encendidos, las horas no alcanzarían.</li>
+      <li><b>Reinicios:</b> UptimeRobot evita que el servidor se duerma, pero Render lo reinicia cada vez que se publica una nueva versión. Tras un reinicio, la lista de repartidores se rellena sola con el siguiente envío de cada uno (10 segundos).</li>
+      <li><b>Alternativa:</b> <code>cron-job.org</code> hace lo mismo y también es gratuito. Basta con uno de los dos.</li>
+      <li>Conviene revisar las condiciones del plan gratuito de cada servicio por si limitan el uso comercial. Si el negocio crece, el plan de pago más barato de Render (<i>Starter</i>) no se duerme nunca y ya no hace falta el vigilante.</li>
+    </ul>
+  </div>
+
+  <!-- ===================== 6. DÍA TÍPICO ===================== -->
+  <h2 class="break"><span class="num">6</span>Un día de trabajo típico</h2>
+  <div class="timeline">
+    <div class="ev"><span class="when">Toda la noche:</span> UptimeRobot visita el servidor cada 5 minutos y lo mantiene despierto.</div>
+    <div class="ev"><span class="when">11:30</span> El encargado abre el mapa de la central en el ordenador de la cocina.</div>
+    <div class="ev"><span class="when">11:45</span> Andrés llega a Cocina Norte, abre la app y pulsa <b>🟢 Iniciar turno</b>. En segundos aparece en el mapa como 🟢 Libre.</div>
+    <div class="ev"><span class="when">12:10</span> Entra un pedido en "Calle de Alcalá 400". El encargado lo escribe en el buscador: el mapa marca la dirección, indica que es el <b>CP 28027 → Cocina Norte</b> y avisa si está cerca de la frontera con otra zona.</div>
+    <div class="ev"><span class="when">12:11</span> La ficha propone a <b>Andrés (a 1,2 km, Libre)</b>. El encargado pulsa <b>✅ Asignar pedido</b>; Andrés pasa a 🟡 En ruta.</div>
+    <div class="ev"><span class="when">12:12–12:35</span> Andrés guarda el móvil y navega con Google Maps. En la central se ve su icono moverse cada 10 segundos, con su velocidad y su batería.</div>
+    <div class="ev"><span class="when">12:36</span> Vuelve a la cocina; el encargado cambia su estado a 🔵 En cocina y luego a 🟢 Libre.</div>
+    <div class="ev"><span class="when">16:00</span> Fin del turno: Andrés pulsa <b>🛑 Finalizar turno</b> y en el mapa aparece como "Turno pausado".</div>
+  </div>
+
+  <!-- ===================== 7. COSTES ===================== -->
+  <h2><span class="num">7</span>Costes y requisitos</h2>
+  <table>
+    <tr><th style="width:30%">Elemento</th><th style="width:20%">Coste actual</th><th>Comentario</th></tr>
+    <tr><td>Mapa web (GitHub Pages)</td><td>Gratis</td><td>Se abre desde cualquier navegador moderno.</td></tr>
+    <tr><td>Servidor puente (Render)</td><td>Gratis</td><td>Plan gratuito; "se duerme" sin UptimeRobot.</td></tr>
+    <tr><td>Vigilante (UptimeRobot)</td><td>Gratis</td><td>Visita cada 5 min y avisa por correo si hay caída.</td></tr>
+    <tr><td>Compilación de la app (GitHub Actions)</td><td>Gratis</td><td>Genera el <code>.apk</code> automáticamente.</td></tr>
+    <tr><td>Mapas de fondo (Esri, IGN)</td><td>Gratis</td><td>Sin claves ni marcas de agua.</td></tr>
+    <tr><td>Móvil del repartidor</td><td>—</td><td>Android 8 o superior, con GPS y datos móviles. (iPhone: no hay app propia por ahora).</td></tr>
+  </table>
+
+  <!-- ===================== 8. MEJORAS ===================== -->
+  <h2><span class="num">8</span>Próximas mejoras previstas</h2>
+  <p>El sistema ya funciona, pero antes de usarlo a mayor escala conviene completar estos puntos (están documentados para el equipo técnico):</p>
+  <ul>
+    <li><b>Acceso con clave:</b> que solo los móviles y los ordenadores autorizados puedan enviar y ver ubicaciones, para proteger los datos de los repartidores.</li>
+    <li><b>Pedidos en la app:</b> que el repartidor reciba en su móvil el pedido asignado, con el botón para abrir la ruta y marcarlo como entregado.</li>
+    <li><b>Datos guardados en el servidor:</b> que los estados y los pedidos se compartan entre todos los ordenadores de la central y no se pierdan al reiniciar.</li>
+    <li><b>Actualizaciones de la app sin desinstalar</b> y recuperación automática del turno si el móvil se reinicia.</li>
+    <li><b>Envío diferido sin cobertura:</b> guardar las ubicaciones en un túnel o garaje y enviarlas al recuperar la señal.</li>
+  </ul>
+
+  <!-- ===================== 9. FAQ ===================== -->
+  <h2 class="break"><span class="num">9</span>Preguntas frecuentes</h2>
+  <div class="box avoid"><b class="t">¿El repartidor tiene que tener la app abierta?</b>No. Después de pulsar "Iniciar turno" puede bloquear el móvil o usar Google Maps o Waze. La notificación "GPS Activo" indica que sigue enviando.</div>
+  <div class="box avoid"><b class="t">¿Gasta mucha batería?</b>Usa el GPS de forma continua durante el turno, así que el consumo es parecido al de un navegador GPS. Para turnos largos se recomienda un cargador de coche o una batería externa.</div>
+  <div class="box avoid"><b class="t">Un repartidor no aparece en el mapa, ¿qué reviso?</b>
+    <ol style="margin:4px 0 0">
+      <li>En su móvil: GPS encendido, permiso de ubicación en "Permitir todo el tiempo" y batería "Sin restricciones".</li>
+      <li>Que pulse <b>🔄 Actualizar ubicación ahora</b> y mire el mensaje de estado: "(OK)" significa que llegó bien.</li>
+      <li>Abrir <code>https://traccar-bridge.onrender.com</code>: si aparece en la lista, el problema está en el mapa (recargar la página).</li>
+      <li>Revisar UptimeRobot: si el monitor está en rojo, el servidor está caído.</li>
+    </ol>
+  </div>
+  <div class="box avoid"><b class="t">¿Qué pasa si se cierra el mapa?</b>Nada. Las ubicaciones se siguen recibiendo en el servidor. Al volver a abrir el mapa se cargan los repartidores activos en unos segundos.</div>
+  <div class="box avoid"><b class="t">¿Se pueden cambiar las zonas de cada cocina?</b>Sí. La asignación de códigos postales a cada cocina es una lista en el código y el equipo técnico puede modificarla. Las láminas imprimibles se actualizan aparte.</div>
+  <div class="box avoid"><b class="t">¿Hace falta UptimeRobot si pagamos Render?</b>No. Los planes de pago de Render no se duermen. UptimeRobot sigue siendo útil para recibir avisos si el servidor se cae, pero ya no es necesario.</div>
+
+  <div class="footer-note">Control Delivery · Documento explicativo para el cliente · Diciembre 2026</div>
+</div>
+</body>
+</html>

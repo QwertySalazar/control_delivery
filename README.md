@@ -105,7 +105,28 @@ El sistema conecta la app móvil de los repartidores con el mapa central mediant
   > *"Your free instance will spin down with inactivity, which can delay requests by 50 seconds or more"*
 - **No es un error.** Render suspende la instancia tras **15 minutos sin tráfico**.
 - Mientras haya repartidores enviando GPS o el mapa abierto en algún navegador (cada 10s), **no se duerme**.
-- Para evitar el retardo de ~50s en el primer ping tras horas sin uso, configurar un monitor gratuito en **UptimeRobot** o **cron-job.org** cada **5 minutos** apuntando a `https://traccar-bridge.onrender.com/health`.
+- Para evitar el retardo de ~50s en el primer ping tras horas sin uso, configurar un monitor gratuito en **UptimeRobot** (o **cron-job.org**) cada **5 minutos** apuntando a `https://traccar-bridge.onrender.com/health`.
+
+### ⏰ Mantener Render activo con UptimeRobot (paso a paso)
+
+UptimeRobot visita el puente cada 5 minutos. Como Render solo se duerme tras **15 minutos** sin tráfico, el servidor no llega a suspenderse nunca. Además, UptimeRobot avisa por correo si el servidor deja de responder.
+
+1. Entrar en **https://uptimerobot.com** → **Register for FREE** y crear la cuenta con un correo de la empresa (confirmar el correo).
+2. En el panel pulsar **+ New monitor** (o *Add New Monitor*).
+3. **Monitor type:** `HTTP(s)` (*HTTP / website monitoring*).
+4. **Friendly Name:** `Control Delivery - Servidor GPS`.
+5. **URL:** `https://traccar-bridge.onrender.com/health`. Es un endpoint ligero del puente (`traccar_bridge.js`) que responde `{"status":"ok", ...}`.
+6. **Monitoring Interval:** `5 minutes` (el mínimo del plan gratuito, menor que los 15 min de Render).
+7. **Alert Contacts:** marcar el correo del responsable.
+8. **Create Monitor**. En unos minutos debe aparecer en verde (**Up**).
+
+**Comprobación:** abrir `https://traccar-bridge.onrender.com/health` en el navegador. Debe responder al instante, y en **Render → Logs** deben verse visitas cada 5 min.
+
+**A tener en cuenta:**
+- El plan gratuito de Render incluye unas **750 h/mes**, suficientes para **un solo** servicio encendido 24/7 (un mes tiene como máximo 744 h). Si hay otros servicios gratuitos encendidos en la misma cuenta, las horas no alcanzan.
+- UptimeRobot evita que el servidor se duerma, pero **no evita los reinicios** (cada deploy reinicia el puente y vacía su memoria). La lista se rellena con el siguiente ping de cada repartidor.
+- Conviene revisar las condiciones de uso comercial de los planes gratuitos. Con un plan de pago de Render (*Starter*) el servicio no se duerme y UptimeRobot solo sirve para recibir avisos.
+- La explicación para el cliente está en [guia_cliente.pdf](guia_cliente.pdf) (fuente editable: [guia_cliente.html](guia_cliente.html)).
 - Cuando cambies [traccar_bridge.js](traccar_bridge.js), verifica en Render (**Events / Deploys**) que se haya desplegado el último commit de `main` (o pulsa **Manual Deploy → Deploy latest commit** si Auto-Deploy estuviera desactivado).
 
 ---

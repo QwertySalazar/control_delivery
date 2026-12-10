@@ -3,610 +3,307 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Guía de Configuración GPS para Repartidores - Control Delivery</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <title>Guía para Repartidores - Control Delivery GPS</title>
   <style>
+    @page { size: A4; margin: 14mm 13mm 16mm 13mm; }
     :root {
       --bg: #090e17;
-      --card-bg: #111a28;
-      --card-border: rgba(255, 255, 255, 0.08);
-      --primary: #10b981;
-      --primary-glow: rgba(16, 185, 129, 0.25);
-      --accent: #38bdf8;
-      --warning: #f59e0b;
+      --card: #111a28;
+      --line: rgba(255, 255, 255, 0.09);
       --text: #f8fafc;
-      --text-muted: #94a3b8;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --blue: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
     }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
-      padding: 20px 16px 60px 16px;
-    }
-
-    .container {
-      max-width: 680px;
-      margin: 0 auto;
-    }
-
-    /* Top Bar & Action */
-    .top-action-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--card-border);
-    }
-
-    .badge-live {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid var(--primary);
-      color: #34d399;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .btn-pdf {
-      background: #2563eb;
-      color: #fff;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.2s;
-    }
-
-    .btn-pdf:hover {
-      background: #1d4ed8;
-      transform: translateY(-1px);
-    }
-
-    /* Header */
-    .hero-header {
-      text-align: center;
-      margin-bottom: 30px;
-    }
-
-    .hero-icon {
-      font-size: 46px;
-      margin-bottom: 8px;
-      display: inline-block;
-    }
-
-    .hero-title {
-      font-size: 24px;
-      font-weight: 800;
-      color: #ffffff;
-      letter-spacing: -0.5px;
-      margin-bottom: 6px;
-    }
-
-    .hero-subtitle {
+      line-height: 1.55;
+      padding: 20px 14px 60px;
       font-size: 14px;
-      color: var(--text-muted);
-      max-width: 520px;
-      margin: 0 auto;
+    }
+    .container { max-width: 700px; margin: 0 auto; }
+
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .badge { font-size: 12px; font-weight: 700; color: #4ade80; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); padding: 4px 10px; border-radius: 999px; }
+    .btn-pdf { background: var(--blue); color: #04202e; border: none; font-weight: 800; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+
+    .hero { text-align: center; margin-bottom: 22px; }
+    .hero .ico { font-size: 46px; }
+    .hero h1 { font-size: 26px; margin: 4px 0 6px; }
+    .hero p { color: var(--muted); font-size: 14px; }
+
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+    .summary div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; font-size: 12px; color: #cbd5e1; }
+    .summary b { display: block; font-size: 20px; margin-bottom: 2px; }
+
+    .step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; break-inside: avoid; }
+    .step.key { border: 2px solid var(--amber); }
+    .step-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .num { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--green); color: #052e16; font-weight: 900; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .step.key .num { background: var(--amber); color: #2a1900; }
+    .step h2 { font-size: 18px; }
+    .step p { color: #cbd5e1; margin-bottom: 8px; }
+    .step ol, .step ul { padding-left: 20px; color: #e2e8f0; margin-bottom: 8px; }
+    .step li { margin-bottom: 5px; }
+
+    .alert { border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 13px; break-inside: avoid; }
+    .alert.warn { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.45); color: #fde68a; }
+    .alert.ok { background: rgba(34,197,94,.10); border: 1px solid rgba(34,197,94,.4); color: #bbf7d0; }
+    .alert.bad { background: rgba(239,68,68,.10); border: 1px solid rgba(239,68,68,.45); color: #fecaca; }
+    .alert.info { background: rgba(56,189,248,.10); border: 1px solid rgba(56,189,248,.4); color: #bae6fd; }
+
+    .ui { display: inline-block; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 0 7px; font-weight: 700; font-size: 12.5px; color: #f1f5f9; white-space: nowrap; }
+    .path { font-weight: 700; color: #f8fafc; }
+    .path .sep { color: var(--amber); padding: 0 3px; }
+
+    .brand { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: rgba(255,255,255,.02); break-inside: avoid; }
+    .brand h3 { font-size: 15px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+    .brand h3 small { font-weight: 600; color: var(--muted); font-size: 12px; }
+    .brand ol { margin-bottom: 0; }
+
+    .phone { border: 2px solid #334155; border-radius: 18px; padding: 12px; background: #0b111a; max-width: 270px; margin: 6px auto 10px; font-size: 12px; }
+    .phone .f { background: #182232; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; color: #cbd5e1; }
+    .phone .b { border-radius: 10px; padding: 9px; text-align: center; font-weight: 800; margin-bottom: 6px; }
+    .phone .g { background: #22c55e; color: #052e16; }
+    .phone .r { background: #1e3a5f; color: #bae6fd; }
+    .phone .y { background: #3b2a06; color: #fde68a; border: 1px solid #a16207; font-size: 11px; }
+    .phone .s { color: #4ade80; text-align: center; font-size: 11px; }
+
+    table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+    th, td { border: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+
+    .routine { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .routine div { border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; color: #e2e8f0; }
+    .routine .t { display: block; margin-bottom: 4px; font-weight: 800; }
+
+    .check { list-style: none; padding-left: 0 !important; }
+    .check li::before { content: "☐ "; color: var(--green); font-weight: 900; }
+
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+
+    @media (max-width: 560px) {
+      .summary, .routine { grid-template-columns: 1fr; }
     }
 
-    /* Step Card */
-    .step-card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 20px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-      position: relative;
-    }
-
-    .step-header {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .step-number {
-      width: 34px;
-      height: 34px;
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-      color: #ffffff;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      font-size: 15px;
-      flex-shrink: 0;
-      box-shadow: 0 0 12px var(--primary-glow);
-    }
-
-    .step-title {
-      font-size: 17px;
-      font-weight: 800;
-      color: #ffffff;
-    }
-
-    /* Download Buttons */
-    .store-buttons {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 14px 0 6px 0;
-    }
-
-    @media (max-width: 480px) {
-      .store-buttons {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .store-btn {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 13px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      transition: all 0.2s;
-    }
-
-    .store-btn.android {
-      background: rgba(34, 197, 94, 0.12);
-      color: #4ade80;
-      border-color: rgba(34, 197, 94, 0.3);
-    }
-
-    .store-btn.android:hover {
-      background: #10b981;
-      color: #022c22;
-    }
-
-    .store-btn.ios {
-      background: rgba(56, 189, 248, 0.12);
-      color: #38bdf8;
-      border-color: rgba(56, 189, 248, 0.3);
-    }
-
-    .store-btn.ios:hover {
-      background: #0284c7;
-      color: #fff;
-    }
-
-    /* Configuration Table */
-    .config-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 10px;
-      font-size: 13px;
-    }
-
-    .config-table th, .config-table td {
-      padding: 10px 12px;
-      text-align: left;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    }
-
-    .config-table th {
-      color: var(--text-muted);
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .config-table td {
-      color: #e2e8f0;
-    }
-
-    .field-name {
-      font-weight: 700;
-      color: #fff;
-    }
-
-    .field-val {
-      font-family: 'JetBrains Mono', monospace;
-      color: #86efac;
-      font-weight: 700;
-    }
-
-    /* URL Copy Box */
-    .url-copy-box {
-      margin: 12px 0;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid #0284c7;
-      border-radius: 10px;
-      padding: 12px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .url-text {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      color: #38bdf8;
-      font-weight: 700;
-      word-break: break-all;
-    }
-
-    .btn-copy {
-      background: #0284c7;
-      color: #fff;
-      border: none;
-      padding: 7px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.15s;
-    }
-
-    .btn-copy:active {
-      transform: scale(0.95);
-    }
-
-    /* Alert Boxes */
-    .alert-box {
-      padding: 12px 14px;
-      border-radius: 10px;
-      font-size: 12px;
-      line-height: 1.5;
-      margin: 12px 0 6px 0;
-    }
-
-    .alert-warning {
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      color: #fde68a;
-    }
-
-    .alert-success {
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #a7f3d0;
-    }
-
-    /* Daily Workflow */
-    .routine-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-top: 10px;
-    }
-
-    @media (max-width: 480px) {
-      .routine-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .routine-card {
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 14px;
-    }
-
-    .routine-title {
-      font-size: 13px;
-      font-weight: 800;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .routine-title.start { color: #4ade80; }
-    .routine-title.end { color: #f87171; }
-
-    .routine-card ol {
-      padding-left: 18px;
-      font-size: 12px;
-      color: #cbd5e1;
-    }
-
-    .routine-card li {
-      margin-bottom: 4px;
-    }
-
-    /* Footer */
-    .guide-footer {
-      text-align: center;
-      margin-top: 32px;
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-
-    /* Toast Notification */
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%) translateY(100px);
-      background: #10b981;
-      color: #022c22;
-      padding: 10px 18px;
-      border-radius: 20px;
-      font-size: 13px;
-      font-weight: 700;
-      opacity: 0;
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      z-index: 999;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-    }
-
-    .toast.show {
-      transform: translateX(-50%) translateY(0);
-      opacity: 1;
-    }
-
-    /* PRINT STYLES FOR CLEAN PDF GENERATION */
     @media print {
-      body {
-        background: #ffffff !important;
-        color: #000000 !important;
-        padding: 0 !important;
-      }
-
-      .container {
-        max-width: 100% !important;
-      }
-
-      .btn-pdf, .badge-live, .btn-copy, .toast {
-        display: none !important;
-      }
-
-      .top-action-bar {
-        border-bottom: 2px solid #000 !important;
-      }
-
-      .step-card {
-        background: #ffffff !important;
-        color: #000000 !important;
-        border: 1px solid #cbd5e1 !important;
-        box-shadow: none !important;
-        page-break-inside: avoid;
-        margin-bottom: 16px !important;
-      }
-
-      .hero-title, .step-title, .field-name {
-        color: #000000 !important;
-      }
-
-      .hero-subtitle, .config-table th {
-        color: #475569 !important;
-      }
-
-      .field-val, .url-text {
-        color: #0f172a !important;
-      }
-
-      .url-copy-box {
-        background: #f1f5f9 !important;
-        border: 1px solid #94a3b8 !important;
-      }
-
-      .alert-box {
-        background: #f8fafc !important;
-        border: 1px solid #cbd5e1 !important;
-        color: #334155 !important;
-      }
-
-      .routine-card {
-        background: #f8fafc !important;
-        border: 1px solid #cbd5e1 !important;
-      }
-
-      .routine-card ol {
-        color: #1e293b !important;
-      }
+      body { background: #fff !important; color: #0f172a !important; padding: 0 !important; font-size: 11pt; }
+      .container { max-width: none; }
+      .btn-pdf, .badge { display: none !important; }
+      .top-bar { margin: 0; }
+      .step, .summary div, .brand, .routine div { background: #fff !important; border: 1px solid #cbd5e1 !important; }
+      .step.key { border: 2px solid #d97706 !important; }
+      .step p, .step ol, .step ul, .summary div, .routine div, .hero p, th { color: #1e293b !important; }
+      .hero h1, .step h2, .brand h3, .path, .summary b { color: #0f172a !important; }
+      .brand h3 small { color: #475569 !important; }
+      .ui { background: #f1f5f9 !important; color: #0f172a !important; border-color: #94a3b8 !important; }
+      .alert.warn { background: #fffbeb !important; color: #78350f !important; border-color: #f59e0b !important; }
+      .alert.ok { background: #f0fdf4 !important; color: #14532d !important; border-color: #22c55e !important; }
+      .alert.bad { background: #fef2f2 !important; color: #7f1d1d !important; border-color: #ef4444 !important; }
+      .alert.info { background: #eff6ff !important; color: #1e3a8a !important; border-color: #3b82f6 !important; }
+      th, td { border-color: #cbd5e1 !important; color: #0f172a !important; }
+      .page-break { break-before: page; }
     }
   </style>
 </head>
 <body>
+<div class="container">
 
-  <div class="container">
-
-    <!-- Top Action Bar -->
-    <div class="top-action-bar">
-      <span class="badge-live">● Sistema de Flota Activo</span>
-      <button class="btn-pdf" onclick="window.print()">
-        📄 Guardar como PDF / Imprimir
-      </button>
-    </div>
-
-    <!-- Header -->
-    <header class="hero-header">
-      <div class="hero-icon">🛵</div>
-      <h1 class="hero-title">Guía Rápida para Repartidores</h1>
-      <p class="hero-subtitle">
-        Sigue estos sencillos pasos para activar tu GPS en el móvil. Solo se configura <b>una única vez</b>.
-      </p>
-    </header>
-
-    <!-- PASO 1 -->
-    <section class="step-card">
-      <div class="step-header">
-        <div class="step-number">1</div>
-        <h2 class="step-title">Descarga la App en tu Móvil</h2>
-      </div>
-      <p style="font-size:13px; color:#cbd5e1;">
-        Instala la aplicación gratuita oficial <b>Traccar Client</b> desde la tienda de tu teléfono:
-      </p>
-
-      <div class="store-buttons">
-        <a href="https://play.google.com/store/apps/details?id=org.traccar.client" target="_blank" class="store-btn android">
-          <span style="font-size:22px;">🤖</span>
-          <div>
-            <div>Descargar para Android</div>
-            <div style="font-size:10px; opacity:0.8;">Google Play Store</div>
-          </div>
-        </a>
-
-        <a href="https://apps.apple.com/app/traccar-client/id843156976" target="_blank" class="store-btn ios">
-          <span style="font-size:22px;">🍎</span>
-          <div>
-            <div>Descargar para iPhone</div>
-            <div style="font-size:10px; opacity:0.8;">Apple App Store</div>
-          </div>
-        </a>
-      </div>
-    </section>
-
-    <!-- PASO 2 -->
-    <section class="step-card">
-      <div class="step-header">
-        <div class="step-number">2</div>
-        <h2 class="step-title">Permisos de Ubicación (¡Muy Importante!)</h2>
-      </div>
-      <p style="font-size:13px; color:#cbd5e1;">
-        Para que el mapa no se congele cuando bloquees la pantalla o abras Google Maps/Waze:
-      </p>
-
-      <div class="alert-box alert-warning">
-        <b>📍 En la pregunta de permisos de ubicación:</b><br>
-        Elige siempre <b>"Permitir siempre / Todo el tiempo"</b> (NO marques "Solo cuando la app esté abierta").
-      </div>
-
-      <div class="alert-box alert-success">
-        <b>🔋 Batería de Android (¡Crítico para que no se corte!):</b><br>
-        Ve a <b>Ajustes → Aplicaciones → Traccar Client → Batería</b> y marca <b>"Sin restricciones" / "No optimizar"</b>. En Xiaomi/Redmi/POCO activa también <b>"Inicio automático"</b>. Así Android nunca suspenderá el envío cada 10s al bloquear la pantalla.
-      </div>
-    </section>
-
-    <!-- PASO 3 -->
-    <section class="step-card">
-      <div class="step-header">
-        <div class="step-number">3</div>
-        <h2 class="step-title">Configuración de los 5 Campos</h2>
-      </div>
-      <p style="font-size:13px; color:#cbd5e1;">
-        Abre <b>Traccar Client</b> en tu móvil y escribe exactamente los siguientes valores:
-      </p>
-
-      <!-- URL Copy Tool -->
-      <div style="margin-top:12px;">
-        <span style="font-size:12px; font-weight:700; color:#94a3b8; text-transform:uppercase;">URL del Servidor:</span>
-        <div class="url-copy-box">
-          <span class="url-text" id="server-url-text">https://traccar-bridge.onrender.com</span>
-          <button class="btn-copy" onclick="copyServerUrl()">📋 Copiar</button>
-        </div>
-      </div>
-
-      <table class="config-table">
-        <thead>
-          <tr>
-            <th>Opción en Traccar</th>
-            <th>Qué debes poner</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td class="field-name">Identificador de dispositivo</td>
-            <td class="field-val">Tu nombre en minúsculas (ej: <code>jeferson</code>, <code>javier</code>, <code>carlos</code>)</td>
-          </tr>
-          <tr>
-            <td class="field-name">URL del servidor</td>
-            <td class="field-val"><code>https://traccar-bridge.onrender.com</code></td>
-          </tr>
-          <tr>
-            <td class="field-name">Intervalo de frecuencia</td>
-            <td class="field-val"><code>10</code> (segundos — envío fijo cada 10s)</td>
-          </tr>
-          <tr>
-            <td class="field-name">Distancia</td>
-            <td class="field-val"><code>0</code> (metros — ¡dejar en 0 para forzar envío aunque estés parado!)</td>
-          </tr>
-          <tr>
-            <td class="field-name">Ángulo</td>
-            <td class="field-val"><code>0</code> (grados — ¡dejar en 0 para envío continuo cada 10s!)</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="alert-box alert-warning" style="margin-top:14px;">
-        ⚠️ <b>Nota sobre la URL:</b> Debe empezar por <b>https://</b> y NO debes poner ningún número de puerto como <code>:5055</code> ni barras al final.
-      </div>
-    </section>
-
-    <!-- PASO 4 -->
-    <section class="step-card">
-      <div class="step-header">
-        <div class="step-number">4</div>
-        <h2 class="step-title">Tu Rutina Diaria (Solo 1 Clic)</h2>
-      </div>
-      <p style="font-size:13px; color:#cbd5e1;">
-        Una vez configurado, esto es lo único que harás cada día de trabajo:
-      </p>
-
-      <div class="routine-grid">
-        <div class="routine-card">
-          <div class="routine-title start">🟢 Al Empezar tu Turno</div>
-          <ol>
-            <li>Abre la app <b>Traccar Client</b>.</li>
-            <li>Enciende el interruptor: <b>"Estado del servicio: ACTIVADO"</b>.</li>
-            <li>Guarda el móvil en el bolsillo o abre Google Maps. ¡Ya estás visible para la central!</li>
-          </ol>
-        </div>
-
-        <div class="routine-card">
-          <div class="routine-title end">🛑 Al Terminar tu Turno</div>
-          <ol>
-            <li>Abre la app <b>Traccar Client</b>.</li>
-            <li>Apaga el interruptor: <b>"Estado del servicio: DESACTIVADO"</b>.</li>
-            <li>Tu ubicación se pausará y saldrás de servicio.</li>
-          </ol>
-        </div>
-      </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="guide-footer">
-      <p>Control Delivery Madrid • Flota y Reparto en Tiempo Real</p>
-    </footer>
-
+  <div class="top-bar">
+    <span class="badge">● App propia · Envío cada 10 s</span>
+    <button class="btn-pdf" onclick="window.print()">📄 Guardar como PDF / Imprimir</button>
   </div>
 
-  <!-- Toast Element -->
-  <div id="toast" class="toast">URL copiada al portapapeles ✅</div>
+  <header class="hero">
+    <div class="ico">🛵</div>
+    <h1>Guía para Repartidores</h1>
+    <p>App <b>Control Delivery GPS</b>. Se configura <b>una sola vez</b>. Después, cada día solo pulsas un botón.</p>
+  </header>
 
-  <script>
-    function copyServerUrl() {
-      const url = document.getElementById('server-url-text').textContent.trim();
-      navigator.clipboard.writeText(url).then(() => {
-        const toast = document.getElementById('toast');
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 2500);
-      });
-    }
-  </script>
+  <div class="summary">
+    <div><b>📲</b>Instala la app que te envía la central</div>
+    <div><b>🔋</b>Pon la batería en <b>"Sin restricciones"</b> para que el GPS no se corte</div>
+    <div><b>🟢</b>Cada día: <b>Iniciar turno</b> y guarda el móvil</div>
+  </div>
+
+  <!-- PASO 1 -->
+  <section class="step">
+    <div class="step-h"><div class="num">1</div><h2>Instala la app</h2></div>
+    <p>La app <b>no está en Google Play</b>. La central te la envía por WhatsApp como un archivo llamado <b>ControlDeliveryRepartidor.apk</b>.</p>
+    <ol>
+      <li>Abre el archivo desde WhatsApp (o desde <span class="path">Archivos <span class="sep">›</span> Descargas</span>).</li>
+      <li>Si Android avisa de que <i>"por seguridad no se permite instalar apps de esta fuente"</i>, pulsa <span class="ui">Ajustes</span> y activa <span class="ui">Permitir de esta fuente</span>.</li>
+      <li>Vuelve atrás y pulsa <span class="ui">Instalar</span>. Si Google Play Protect muestra un aviso, pulsa <span class="ui">Instalar de todas formas</span>.</li>
+    </ol>
+    <div class="alert info">📱 Necesitas un móvil <b>Android 8 o superior</b>. Por ahora no hay versión para iPhone.</div>
+    <div class="alert warn">🔄 <b>Cuando te envíen una versión nueva:</b> si al instalarla sale <i>"App no instalada"</i> o <i>"conflicto con un paquete existente"</i>, desinstala primero la versión antigua y después instala la nueva. Tendrás que volver a escribir tu nombre y repetir los pasos 3 y 4.</div>
+  </section>
+
+  <!-- PASO 2 -->
+  <section class="step">
+    <div class="step-h"><div class="num">2</div><h2>Identifícate</h2></div>
+    <div class="phone">
+      <div style="font-weight:800;margin-bottom:8px;color:#fff">🛵 Control Delivery <span style="float:right;color:#cbd5e1;font-weight:600">⚪ Fuera de Turno</span></div>
+      <div class="f">¿Quién eres? <b style="color:#fff">Andrés Vega</b></div>
+      <div class="f">🛵 Moto &nbsp;·&nbsp; 🍳 Cocina Norte</div>
+      <div class="b g">🟢 INICIAR TURNO Y ACTIVAR GPS</div>
+      <div class="b r">🔄 ACTUALIZAR UBICACIÓN AHORA</div>
+      <div class="b y">🔋 Configurar Batería Sin Restricciones</div>
+    </div>
+    <ol>
+      <li>En <b>"¿Quién eres?"</b> escribe tu <b>nombre y apellido</b>, tal como quieres salir en el mapa (ej. <i>Andrés Vega</i>).</li>
+      <li>Elige tu <b>vehículo</b> (Moto, Bici, Coche o Patinete) y tu <b>cocina base</b> (Norte, Fuencarral o Alcorcón).</li>
+    </ol>
+    <div class="alert warn">⚠️ Escribe <b>siempre el mismo nombre</b>. Si otro compañero tiene tu mismo nombre, añade el apellido para no mezclaros en el mapa. En <span class="ui">📋 Ver activos</span> elige <b>solo tu propio perfil</b>, nunca el de otro compañero.</div>
+  </section>
+
+  <!-- PASO 3 -->
+  <section class="step">
+    <div class="step-h"><div class="num">3</div><h2>Permisos de ubicación</h2></div>
+    <p>La primera vez que pulses <b>Iniciar turno</b>, la app te pedirá varios permisos. Responde así:</p>
+    <table>
+      <tr><th>Pregunta</th><th>Qué debes elegir</th></tr>
+      <tr><td>Ubicación</td><td><span class="ui">Mientras se usa la app</span> y deja activada <b>"Ubicación precisa"</b></td></tr>
+      <tr><td>Notificaciones</td><td><span class="ui">Permitir</span> (la notificación "GPS Activo" es la que mantiene vivo el envío)</td></tr>
+      <tr><td>Permiso en segundo plano</td><td>Pulsa <span class="ui">Configurar</span> y elige <span class="ui">Permitir todo el tiempo</span></td></tr>
+      <tr><td>GPS del teléfono apagado</td><td>Pulsa <span class="ui">Activar GPS</span> y enciende la <b>Ubicación</b></td></tr>
+    </table>
+    <div class="alert bad">❌ <b>No elijas "Solo esta vez" ni "No permitir"</b>, y en el permiso de segundo plano no pulses "Continuar" sin configurarlo: el envío se cortaría al bloquear la pantalla o al abrir Google Maps.</div>
+    <p style="margin-bottom:0"><b>Para comprobarlo después:</b> <span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Permisos <span class="sep">›</span> Ubicación</span> → debe decir <b>"Permitir todo el tiempo"</b>.</p>
+  </section>
+
+  <!-- PASO 4: BATERIA -->
+  <section class="step key page-break">
+    <div class="step-h"><div class="num">4</div><h2>Batería "Sin restricciones" (lo más importante)</h2></div>
+    <p>Android, para ahorrar batería, <b>duerme las apps</b> que funcionan con la pantalla apagada. Si no quitas esa restricción, el GPS <b>se corta</b> a los pocos minutos de guardar el móvil y en la central dejan de verte (<b>🔴 Sin señal</b>).</p>
+
+    <h3 style="font-size:15px;margin:10px 0 6px">4.1 Desde la propia app (todos los móviles)</h3>
+    <ol>
+      <li>Pulsa el botón <span class="ui">🔋 Configurar Batería Sin Restricciones</span> (también aparece solo al iniciar turno la primera vez).</li>
+      <li>En la ventana <i>"¿Permitir que la app se ejecute siempre en segundo plano?"</i> o <i>"¿Ignorar optimización de batería?"</i>, pulsa <span class="ui">Permitir</span>.</li>
+    </ol>
+    <div class="alert info">ℹ️ En muchos móviles con esto basta. Pero <b>Samsung, Xiaomi, Huawei, Oppo, Realme y OnePlus</b> tienen ahorros extra propios: sigue también el apartado de tu marca.</div>
+
+    <h3 style="font-size:15px;margin:12px 0 6px">4.2 Ajuste manual según tu marca</h3>
+    <p style="font-size:12.5px">Los nombres de los menús pueden variar un poco según la versión. Si no encuentras uno, usa la <b>lupa de Ajustes</b> y busca <b>"batería"</b> o el nombre de la app.</p>
+
+    <div class="brand">
+      <h3>🤖 Google Pixel, Motorola, Nokia, Sony <small>(Android puro)</small></h3>
+      <ol>
+        <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Batería</span> (o <i>"Uso de batería de la aplicación"</i>).</li>
+        <li>Elige <span class="ui">Sin restricciones</span>.</li>
+        <li>En la misma pantalla de la app, desactiva <span class="ui">Pausar actividad de la app si no se usa</span> (o <i>"Quitar permisos si no se usa"</i>).</li>
+      </ol>
+    </div>
+
+    <div class="brand">
+      <h3>📱 Samsung Galaxy <small>(One UI)</small></h3>
+      <ol>
+        <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Batería</span> → <span class="ui">Sin restricciones</span>.</li>
+        <li><span class="path">Ajustes <span class="sep">›</span> Batería <span class="sep">›</span> Límites de uso en segundo plano</span>:
+          <ul>
+            <li>Desactiva <span class="ui">Poner en suspensión apps no usadas</span>.</li>
+            <li>Entra en <span class="ui">Apps que nunca se suspenden</span> → <b>+</b> → añade <b>Control Delivery GPS</b>.</li>
+            <li>Comprueba que la app <b>no</b> está en "Apps en suspensión" ni en "Apps en suspensión profunda".</li>
+          </ul>
+        </li>
+        <li>En la pantalla de la app, desactiva <span class="ui">Pausar actividad si no se usa</span>.</li>
+      </ol>
+    </div>
+
+    <div class="brand">
+      <h3>🟠 Xiaomi, Redmi, POCO <small>(MIUI / HyperOS)</small></h3>
+      <ol>
+        <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Administrar aplicaciones <span class="sep">›</span> Control Delivery GPS</span>.</li>
+        <li>Activa <span class="ui">Inicio automático</span>.</li>
+        <li>Entra en <span class="ui">Ahorro de batería</span> → elige <span class="ui">Sin restricciones</span>.</li>
+        <li>En <span class="ui">Otros permisos</span>, permite <i>"Iniciar en segundo plano"</i> y <i>"Mostrar en pantalla de bloqueo"</i> si aparecen.</li>
+        <li><b>Ancla la app:</b> abre la vista de apps recientes (botón cuadrado o deslizando desde abajo), mantén pulsada la tarjeta de la app y toca el <b>candado 🔒</b>. Así "Limpiar todo" no la cierra.</li>
+      </ol>
+    </div>
+
+    <div class="brand">
+      <h3>🔴 Huawei, Honor <small>(EMUI / MagicOS)</small></h3>
+      <ol>
+        <li><span class="path">Ajustes <span class="sep">›</span> Batería <span class="sep">›</span> Inicio de aplicaciones</span> (o <i>"Gestión de inicio de apps"</i>).</li>
+        <li>Busca <b>Control Delivery GPS</b> y <b>desactiva</b> <span class="ui">Gestionar automáticamente</span>.</li>
+        <li>En la ventana que aparece, activa las tres opciones: <span class="ui">Inicio automático</span>, <span class="ui">Inicio secundario</span> y <span class="ui">Ejecutar en segundo plano</span>.</li>
+        <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Batería</span>: si aparece "Optimización de batería", elige <span class="ui">No optimizar</span>.</li>
+        <li>Ancla la app en recientes con el <b>candado 🔒</b>.</li>
+      </ol>
+    </div>
+
+    <div class="brand">
+      <h3>🟢 Oppo, Realme, OnePlus <small>(ColorOS / Realme UI / OxygenOS)</small></h3>
+      <ol>
+        <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Gestión de aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Uso de batería</span>.</li>
+        <li>Activa <span class="ui">Permitir actividad en segundo plano</span>, <span class="ui">Permitir actividad en primer plano</span> y <span class="ui">Permitir inicio automático</span>.</li>
+        <li>Si aparece "Optimizar uso de batería", elige <span class="ui">No optimizar</span> o <span class="ui">Sin restricciones</span>.</li>
+        <li>Ancla la app en recientes (menú ⋮ de la tarjeta → <b>Bloquear 🔒</b>).</li>
+      </ol>
+    </div>
+
+    <h3 style="font-size:15px;margin:12px 0 6px">4.3 Datos móviles en segundo plano</h3>
+    <ol>
+      <li><span class="path">Ajustes <span class="sep">›</span> Aplicaciones <span class="sep">›</span> Control Delivery GPS <span class="sep">›</span> Datos móviles</span> (o <i>"Uso de datos"</i>).</li>
+      <li>Activa <span class="ui">Datos en segundo plano</span> y, si existe, <span class="ui">Uso de datos sin restricciones</span> (para que funcione aunque tengas activado el "Ahorro de datos").</li>
+    </ol>
+
+    <h3 style="font-size:15px;margin:12px 0 6px">4.4 Durante el turno, evita esto</h3>
+    <ul>
+      <li>❌ Activar el <b>"Ahorro de batería"</b>, el "Modo ultra ahorro" o el "Ahorro extremo": cortan el GPS aunque hayas hecho todo lo anterior.</li>
+      <li>❌ Pulsar <b>"Cerrar todo / Limpiar"</b> en apps recientes (si no anclaste la app con el candado).</li>
+      <li>❌ Usar apps "limpiadoras" o "aceleradoras" de memoria.</li>
+      <li>❌ Quitar la notificación <b>"Control Delivery • GPS Activo"</b>: si desaparece, el envío se ha parado.</li>
+    </ul>
+    <div class="alert ok">✅ <b>Truco:</b> lleva el móvil cargando en la moto o con una batería externa. Con menos de un 15 % muchos móviles activan el ahorro de batería por su cuenta.</div>
+  </section>
+
+  <!-- PASO 5 -->
+  <section class="step page-break">
+    <div class="step-h"><div class="num">5</div><h2>Tu rutina diaria</h2></div>
+    <div class="routine">
+      <div><span class="t">🟢 Al empezar</span>Abre la app y pulsa <b>INICIAR TURNO Y ACTIVAR GPS</b>. Verás "🟢 En Turno (10s)" y la notificación "GPS Activo". Ya puedes guardar el móvil o abrir Google Maps / Waze.</div>
+      <div><span class="t">🔄 Si pierdes señal</span>Al salir de un túnel, garaje o zona sin cobertura, pulsa <b>ACTUALIZAR UBICACIÓN AHORA</b> para enviar tu posición al instante.</div>
+      <div><span class="t">🛑 Al terminar</span>Pulsa <b>FINALIZAR TURNO Y PAUSAR GPS</b>. En la central aparecerás como "Turno pausado". No te quedes en turno al irte a casa.</div>
+    </div>
+  </section>
+
+  <!-- PASO 6 -->
+  <section class="step">
+    <div class="step-h"><div class="num">6</div><h2>¿Cómo sé que está funcionando?</h2></div>
+    <p>Mira el recuadro <b>📡 Estado de Señal GPS</b> de la app:</p>
+    <table>
+      <tr><th>Mensaje</th><th>Qué significa / qué hacer</th></tr>
+      <tr><td>🟢 Enviado auto (10s) • hora (OK)</td><td>Todo correcto: la central te está viendo.</td></tr>
+      <tr><td>🔄 Actualizado manual • hora (OK)</td><td>Has forzado un envío y ha llegado bien.</td></tr>
+      <tr><td>⚠️ Error de red</td><td>No tienes datos o cobertura. Se reintenta solo cada 10 s. Si dura más de un minuto, revisa los datos móviles (paso 4.3).</td></tr>
+      <tr><td>⚠️ Servidor HTTP …</td><td>El servidor de la central tiene un problema. Si dura varios minutos, avisa a la central.</td></tr>
+      <tr><td>⚠️ Sin señal GPS</td><td>Comprueba que la Ubicación está encendida y sal a un sitio abierto.</td></tr>
+    </table>
+    <p>Debajo verás tus coordenadas, la precisión, la velocidad, la batería y el número de <b>envíos en turno</b>, que debe subir cada 10 segundos.</p>
+  </section>
+
+  <!-- PASO 7 -->
+  <section class="step">
+    <div class="step-h"><div class="num">7</div><h2>Si la central dice que no te ve</h2></div>
+    <ul class="check">
+      <li>¿Aparece la notificación <b>"Control Delivery • GPS Activo"</b>? Si no aparece, el envío está parado.</li>
+      <li>¿Has reiniciado el móvil o se te ha apagado? <b>Después de reiniciar, el turno no se reanuda solo</b>, aunque la app diga "En turno". Pulsa <b>Finalizar turno</b> y después <b>Iniciar turno</b> otra vez.</li>
+      <li>¿La Ubicación (GPS) del móvil está encendida?</li>
+      <li>¿El permiso de ubicación sigue en <b>"Permitir todo el tiempo"</b>? (paso 3)</li>
+      <li>¿La batería sigue en <b>"Sin restricciones"</b> y el ahorro de batería está apagado? (paso 4)</li>
+      <li>Pulsa <b>ACTUALIZAR UBICACIÓN AHORA</b> y comprueba que sale <b>(OK)</b>.</li>
+    </ul>
+    <div class="alert info">💡 Algunas actualizaciones del sistema vuelven a activar las restricciones de batería. Si de repente empiezas a perder señal, repasa el paso 4.</div>
+  </section>
+
+  <footer>Control Delivery Madrid · Guía para repartidores · App Control Delivery GPS · Diciembre 2026</footer>
+</div>
 </body>
 </html>
