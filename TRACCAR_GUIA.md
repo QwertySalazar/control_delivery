@@ -21,13 +21,13 @@ Abre la app **Traccar Client** en el teléfono. Verás una pantalla de ajustes m
 | **Identificador de dispositivo** | `jeferson` (o `javier`, `carlos`) | **El nombre del repartidor** en minúsculas. Así el mapa sabe quién es. |
 | **URL del servidor** | `http://TU_SERVIDOR:5055` | La dirección web de tu puente Traccar (ver sección 3). |
 | **Ubicación** | `Activado / Fina (Alta precisión)` | Usa GPS satelital. |
-| **Frecuencia (Intervalo)** | `3` o `5` | Segundos entre cada emisión GPS (recomendado: 3 s). |
-| **Distancia** | `5` o `10` | Metros mínimos recorridos para actualizar (recomendado: 5 m). |
-| **Ángulo** | `25` o `30` | Grados de giro en una esquina para enviar la curva en tiempo real. |
+| **Frecuencia (Intervalo)** | `10` | Segundos entre cada emisión GPS forzada (10 s). |
+| **Distancia** | `0` | **¡Importante dejar en `0`!** Si pones > 0, dejará de enviar cuando el repartidor esté parado en un semáforo o cocina. |
+| **Ángulo** | `0` | **¡Dejar en `0`!** Fuerza el envío cada 10 segundos sin depender de giros. |
 
 > ⚠️ **Permisos importantes en Android:**
 > 1. Cuando la app pregunte permisos de ubicación, selecciona **"Permitir todo el tiempo"** (para que funcione con la pantalla apagada).
-> 2. En Ajustes de Batería de Android, desactiva la "Optimización de batería" para Traccar Client (así Android nunca la suspenderá).
+> 2. En **Ajustes → Aplicaciones → Traccar Client → Batería**, elige **"Sin restricciones"** (desactivar optimización de batería). En Xiaomi/Redmi/POCO activa además **"Inicio automático"** para que Android nunca cierre el servicio en segundo plano.
 
 ---
 
@@ -44,6 +44,7 @@ No necesitas tener tu ordenador encendido ni instalar nada:
    - `traccar_bridge.js`
 3. Glitch te dará una URL pública con HTTPS inmediata (ejemplo: `https://madrid-delivery-gps.glitch.me`).
 4. **¡Listo!** Esa es la URL que pones en el campo **"URL del Servidor"** de Traccar en los móviles de los repartidores.
+5. **Recomendado para Render gratuito (evitar reposo):** Configura un monitor gratuito (como [UptimeRobot](https://uptimerobot.com) o cron-job.org) apuntando a `https://traccar-bridge.onrender.com/health` cada 5 minutos para que el puente nunca entre en suspensión.
 
 ### Opción B: Ejecutar Localmente en tu Ordenador (Pruebas)
 Si tienes Node.js instalado en tu equipo:

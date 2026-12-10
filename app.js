@@ -1527,8 +1527,9 @@ function initApp() {
   // =========================================================================
 
   const STORAGE_KEY_DRIVERS = 'madrid_delivery_drivers_traccar_v3';
+  const ALLOWED_GPS_SOURCES = new Set(['traccar_client', 'traccar', 'web_portal', 'apk_custom']);
 
-  // Flota inicial 100% vacía: solo aparecerán repartidores cuando emitan señales desde Traccar
+  // Flota inicial 100% vacía: solo aparecerán repartidores cuando emitan señales en vivo
   const DEFAULT_DRIVERS = [];
 
   let drivers = loadDrivers();
@@ -1539,20 +1540,34 @@ function initApp() {
       localStorage.removeItem('madrid_delivery_drivers_v1');
       localStorage.removeItem('madrid_delivery_drivers_v2');
       localStorage.removeItem('madrid_sync_event');
-      localStorage.removeItem('madrid_logged_driver_id');
 
       const stored = localStorage.getItem(STORAGE_KEY_DRIVERS);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          // Solo mantener repartidores verificados que provengan de Traccar
-          return parsed.filter(d => d.source === 'traccar_client' || d.source === 'traccar');
+          return parsed.filter(d => !d.source || ALLOWED_GPS_SOURCES.has(d.source));
         }
       }
     } catch (e) {
       console.warn('Error loading drivers:', e);
     }
     return [];
+  }
+
+  function getDriverSignalInfo(driver) {
+    const lastTime = driver.lastGpsTime || driver.lastUpdate;
+    if (!lastTime) {
+      return { label: '⚪ Esperando señal GPS', color: '#94a3b8', ageSec: null, isStale: false };
+    }
+    const ageSec = Math.max(0, Math.round((Date.now() - lastTime) / 1000));
+    if (ageSec <= 25) {
+      return { label: `🟢 En vivo (hace ${ageSec}s)`, color: '#4ade80', ageSec, isStale: false };
+    }
+    if (ageSec <= 60) {
+      return { label: `🟡 Señal lenta (hace ${ageSec}s)`, color: '#facc15', ageSec, isStale: false };
+    }
+    const mins = Math.floor(ageSec / 60);
+    return { label: `🔴 Sin señal (hace ${mins}m ${ageSec % 60}s)`, color: '#f87171', ageSec, isStale: true };
   }
 
   function clearAllFleetLocations(notify = true) {
@@ -1696,6 +1711,7 @@ function initApp() {
       marker.bindPopup(() => {
         const baseKitchen = COCINAS.find(c => c.id === driver.kitchenId);
         const baseName = baseKitchen ? baseKitchen.name : 'Central';
+        const sig = getDriverSignalInfo(driver);
         const orderInfo = driver.currentOrder
           ? `<div style="margin-top:6px; padding:5px 8px; background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); border-radius:6px; font-size:11px; color:#facc15;">
                📦 <b>Pedido en curso:</b> CP ${driver.currentOrder.cp} (${driver.currentOrder.address || 'Entrega'})
@@ -1711,6 +1727,8 @@ function initApp() {
             <div style="font-size:12px; color:#cbd5e1; line-height:1.6;">
               <div>🛵 <b>Vehículo:</b> ${driver.vehicle}</div>
               <div>🍳 <b>Base:</b> ${baseName}</div>
+              <div style="color:${sig.color}; font-weight:700;">📡 ${sig.label}</div>
+              <div>⚡ <b>Velocidad:</b> ${driver.speed || 0} km/h ${driver.battery !== undefined && driver.battery !== null ? `• 🔋 ${driver.battery}%` : ''}</div>
               ${driver.phone ? `<div>📞 <b>Teléfono:</b> <a href="tel:${driver.phone}" style="color:#38bdf8; text-decoration:none;">${driver.phone}</a></div>` : ''}
               ${orderInfo}
             </div>
@@ -1933,6 +1951,7 @@ function initApp() {
     driversList.innerHTML = filtered.map(driver => {
       const baseKitchen = COCINAS.find(c => c.id === driver.kitchenId);
       const baseName = baseKitchen ? baseKitchen.name : 'Central';
+      const sig = getDriverSignalInfo(driver);
       const orderHtml = driver.currentOrder
         ? `<div style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 8px; border-radius: 6px; font-size: 11px; color: #facc15; margin-top: 4px;">
              📦 <b>En ruta:</b> CP ${driver.currentOrder.cp} (${driver.currentOrder.address}) • ${driver.currentOrder.time}
@@ -1954,6 +1973,7 @@ function initApp() {
           <div class="driver-card-meta">
             <div>🛵 <b>Vehículo:</b> ${driver.vehicle}</div>
             <div>🍳 <b>Base:</b> ${baseName}</div>
+            <div style="color:${sig.color}; font-size:11px; font-weight:700;">📡 ${sig.label}</div>
             <div style="color:#86efac; font-size:11px;">⚡ <b>Velocidad:</b> ${driver.speed || 0} km/h ${driver.battery !== undefined && driver.battery !== null ? `• 🔋 <b>Bat:</b> ${driver.battery}%` : ''}</div>
             ${driver.phone ? `<div>📞 <b>Teléfono:</b> <a href="tel:${driver.phone}" style="color: #38bdf8; text-decoration:none;">${driver.phone}</a></div>` : ''}
             ${orderHtml}
@@ -2004,6 +2024,38 @@ function initApp() {
   let mqttClient = null;
   const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_TOPIC = 'madrid_fleet_sync_channel_v1/events';
+  const TRACCAR_BRIDGE_URL = 'https://traccar-bridge.onrender.com';
+  const DRIVER_GPS_INTERVAL_MS = 10000; // Forzar lectura y envío cada 10 segundos
+
+  /**
+   * Sincroniza repartidores activos desde el servidor puente HTTP cada 10s
+   * (respaldo ante cortes MQTT y mantiene despierto el puente en Render).
+   */
+  async function syncWithTraccarBridge() {
+    try {
+      const res = await fetch(`${TRACCAR_BRIDGE_URL}/api/drivers?t=${Date.now()}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !Array.isArray(data.drivers)) return;
+
+      for (const d of data.drivers) {
+        const searchKey = (d.driverId || '').toString().toLowerCase().trim();
+        const existing = drivers.find(drv =>
+          drv.id.toLowerCase() === searchKey ||
+          drv.name.toLowerCase() === searchKey
+        );
+        const incomingTs = d.timestamp || Date.now();
+        if (!existing || incomingTs > (existing.lastGpsTime || 0)) {
+          handleIncomingFleetEvent(d);
+        }
+      }
+    } catch (err) {
+      // Silencioso si el puente está despertando o sin conexión
+    }
+  }
 
   function initRealtimeSync() {
     // 1. Escuchar en BroadcastChannel (Sincronización instantánea entre pestañas)
@@ -2061,6 +2113,15 @@ function initApp() {
         console.warn('MQTT initialization bypassed:', e);
       }
     }
+
+    // 4. Sincronización HTTP cada 10s con el puente Traccar y actualización visual de señal
+    syncWithTraccarBridge();
+    setInterval(syncWithTraccarBridge, DRIVER_GPS_INTERVAL_MS);
+    setInterval(() => {
+      if (driversDrawer && !driversDrawer.classList.contains('collapsed')) {
+        renderDriversDrawer(currentDriverFilter);
+      }
+    }, 5000);
   }
 
   function broadcastFleetEvent(eventData) {
@@ -2097,11 +2158,18 @@ function initApp() {
     }
 
     const trail = driverTrails[driverId];
-    trail.addLatLng([lat, lon]);
     const pts = trail.getLatLngs();
-    if (pts.length > 50) {
-      pts.shift();
-      trail.setLatLngs(pts);
+    if (pts.length > 0) {
+      const lastPt = pts[pts.length - 1];
+      if (lastPt.distanceTo(L.latLng(lat, lon)) < 5) {
+        return; // Evitar duplicar puntos idénticos cuando el repartidor está detenido cada 10s
+      }
+    }
+    trail.addLatLng([lat, lon]);
+    if (trail.getLatLngs().length > 50) {
+      const updated = trail.getLatLngs();
+      updated.shift();
+      trail.setLatLngs(updated);
     }
   }
 
@@ -2115,26 +2183,42 @@ function initApp() {
       return;
     }
 
-    // REQUISITO ESTRICTO: Solo recibir y pintar ubicaciones provenientes de la app Traccar Client
+    if (data.type === 'DRIVER_REGISTERED' && data.driver) {
+      const reg = data.driver;
+      const exists = drivers.some(d => d.id === reg.id || d.name.toLowerCase() === (reg.name || '').toLowerCase());
+      if (!exists) {
+        drivers.push({
+          ...reg,
+          source: reg.source || 'web_portal'
+        });
+        saveDrivers();
+        renderDriverMarkers();
+        renderDriversDrawer(currentDriverFilter);
+        showToast(`🛵 Nuevo repartidor registrado: ${reg.name}`);
+      }
+      return;
+    }
+
+    // Recibir ubicaciones desde Traccar Client APK, Portal Móvil o APK personalizada
     if (data.type === 'GPS_UPDATE') {
-      if (data.source !== 'traccar_client' && data.source !== 'traccar') {
+      const incomingSource = data.source || 'web_portal';
+      if (!ALLOWED_GPS_SOURCES.has(incomingSource)) {
         return;
       }
 
       const searchKey = (data.driverId || '').toString().toLowerCase().trim();
-      let driver = drivers.find(d => 
-        d.id.toLowerCase() === searchKey || 
+      let driver = drivers.find(d =>
+        d.id.toLowerCase() === searchKey ||
         d.name.toLowerCase() === searchKey ||
-        d.id.toLowerCase().includes(searchKey)
+        (data.driver && d.name.toLowerCase() === (data.driver.name || '').toLowerCase())
       );
 
       if (!driver && data.driver) {
-        driver = data.driver;
-        driver.source = 'traccar_client';
+        driver = { ...data.driver, source: incomingSource };
         drivers.push(driver);
         saveDrivers();
       } else if (!driver && data.driverId) {
-        // Auto-registro instantáneo del repartidor al emitir desde la app Traccar
+        // Auto-registro instantáneo del repartidor al emitir desde la app Traccar / APK
         const formattedName = searchKey.charAt(0).toUpperCase() + searchKey.slice(1);
         driver = {
           id: data.driverId,
@@ -2151,20 +2235,25 @@ function initApp() {
           currentOrder: null,
           createdAt: Date.now(),
           isGpsActive: true,
-          lastGpsTime: Date.now(),
-          source: 'traccar_client'
+          lastGpsTime: Math.min(Date.now(), data.timestamp || Date.now()),
+          source: incomingSource
         };
         drivers.push(driver);
         saveDrivers();
         renderDriverMarkers();
         renderDriversDrawer(currentDriverFilter);
-        showToast(`🛵 ¡Repartidor conectado vía Traccar: ${formattedName}!`);
+        showToast(`🛵 ¡Repartidor conectado (${incomingSource === 'web_portal' ? 'Web' : 'APK'}): ${formattedName}!`);
         if (map && !isNaN(data.lat) && !isNaN(data.lon)) {
           map.panTo([data.lat, data.lon]);
         }
       }
 
       if (driver) {
+        const eventTs = Math.min(Date.now(), data.timestamp || Date.now());
+        if (driver.lastGpsTime && eventTs < driver.lastGpsTime) {
+          return; // Ignorar paquetes más antiguos que la última señal recibida
+        }
+
         driver.lat = data.lat;
         driver.lon = data.lon;
         driver.accuracy = data.accuracy;
@@ -2173,8 +2262,10 @@ function initApp() {
         if (data.battery !== undefined && data.battery !== null) {
           driver.battery = data.battery;
         }
+        driver.source = incomingSource;
         driver.isGpsActive = true;
-        driver.lastGpsTime = Date.now();
+        driver.lastGpsTime = eventTs;
+        saveDrivers();
 
         let marker = driverMarkers[driver.id];
         if (marker) {
@@ -2301,6 +2392,9 @@ function initApp() {
   const btnRefreshSub = document.getElementById('btn-refresh-sub');
 
   let driverGpsInterval = null;
+  let driverWakeLock = null;
+  let lastGpsSendTime = 0;
+  let lastBridgePingTime = 0;
   let isForceRefreshing = false;
   const driverTrails = {}; // driverId -> L.polyline de ruta en vivo
 
@@ -2525,10 +2619,17 @@ function initApp() {
 
     isGpsSharingEnabled = true;
 
+    // Intentar mantener pantalla activa mientras el portal web esté abierto
+    if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      navigator.wakeLock.request('screen').then(lock => {
+        driverWakeLock = lock;
+      }).catch(() => {});
+    }
+
     const gpsOptions = {
       enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 7000
+      maximumAge: 3000,
+      timeout: 8000
     };
 
     if (driverGpsWatchId !== null) {
@@ -2538,13 +2639,16 @@ function initApp() {
 
     driverGpsWatchId = navigator.geolocation.watchPosition(
       (pos) => {
-        onGpsPositionReceived(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          pos.coords.accuracy,
-          pos.coords.speed,
-          pos.coords.heading
-        );
+        const now = Date.now();
+        if (now - lastGpsSendTime >= 8000) {
+          onGpsPositionReceived(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            pos.coords.accuracy,
+            pos.coords.speed,
+            pos.coords.heading
+          );
+        }
       },
       (err) => {
         let msg = 'Error obteniendo posición GPS';
@@ -2557,7 +2661,7 @@ function initApp() {
     );
 
     if (driverGpsInterval) clearInterval(driverGpsInterval);
-    driverGpsInterval = setInterval(() => {
+    const requestImmediateGps = () => {
       if (!isGpsSharingEnabled || !navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -2572,9 +2676,11 @@ function initApp() {
         null,
         gpsOptions
       );
-    }, 1800);
+    };
+    requestImmediateGps();
+    driverGpsInterval = setInterval(requestImmediateGps, DRIVER_GPS_INTERVAL_MS);
 
-    showToast('📡 GPS Activado: Transmitiendo en vivo a la central.');
+    showToast('📡 GPS Activado: Enviando ubicación cada 10s a la central.');
   }
 
   function stopGpsSharing() {
@@ -2586,6 +2692,11 @@ function initApp() {
     if (driverGpsInterval) {
       clearInterval(driverGpsInterval);
       driverGpsInterval = null;
+    }
+
+    if (driverWakeLock) {
+      driverWakeLock.release().catch(() => {});
+      driverWakeLock = null;
     }
 
     isGpsSharingEnabled = false;
@@ -2678,12 +2789,17 @@ function initApp() {
   function onGpsPositionReceived(lat, lon, accuracy, speed, heading) {
     if (!activeLoggedDriver) return;
 
+    const now = Date.now();
+    lastGpsSendTime = now;
+
     activeLoggedDriver.lat = lat;
     activeLoggedDriver.lon = lon;
     activeLoggedDriver.accuracy = accuracy;
     activeLoggedDriver.speed = (typeof speed === 'number' && !isNaN(speed) && speed > 0) ? Math.round(speed * 3.6) : 0;
     activeLoggedDriver.heading = heading || 0;
-    activeLoggedDriver.lastUpdate = Date.now();
+    activeLoggedDriver.lastUpdate = now;
+    activeLoggedDriver.lastGpsTime = now;
+    activeLoggedDriver.source = activeLoggedDriver.source || 'web_portal';
     saveDrivers();
 
     const insideCp = findCpContainingPoint(lat, lon);
@@ -2709,8 +2825,25 @@ function initApp() {
       lon: lon,
       accuracy: Math.round(accuracy),
       speed: activeLoggedDriver.speed,
-      heading: activeLoggedDriver.heading
+      heading: activeLoggedDriver.heading,
+      source: 'web_portal'
     });
+
+    // Respaldo HTTP al puente Traccar para que la central sincronice aunque se cierre MQTT
+    if (now - lastBridgePingTime >= 9000) {
+      lastBridgePingTime = now;
+      const qs = new URLSearchParams({
+        id: activeLoggedDriver.id,
+        lat: lat.toFixed(6),
+        lon: lon.toFixed(6),
+        accuracy: String(Math.round(accuracy || 10)),
+        speed: String(activeLoggedDriver.speed || 0),
+        speedUnit: 'kmh',
+        heading: String(Math.round(activeLoggedDriver.heading || 0)),
+        source: 'web_portal'
+      });
+      fetch(`${TRACCAR_BRIDGE_URL}/?${qs.toString()}`, { method: 'GET', mode: 'cors' }).catch(() => {});
+    }
   }
 
   function renderDriverPortalOrder() {
@@ -2828,6 +2961,7 @@ function initApp() {
           lon: baseKitchen.lon + (Math.random() - 0.5) * 0.005,
           phone: params.get('tel') || '',
           currentOrder: null,
+          source: 'web_portal',
           createdAt: Date.now()
         };
 
@@ -3757,6 +3891,7 @@ function initApp() {
         lon: base.lon + jitterLon,
         phone: phone,
         currentOrder: null,
+        source: 'web_portal',
         isCustom: true
       };
 
@@ -3898,6 +4033,7 @@ function initApp() {
         lon: baseKitchen.lon + (Math.random() - 0.5) * 0.006,
         phone: phone || '',
         currentOrder: null,
+        source: 'web_portal',
         createdAt: Date.now()
       };
 
@@ -3978,6 +4114,9 @@ function initApp() {
     if (document.visibilityState === 'visible' && activeLoggedDriver && driverPortalScreen && driverPortalScreen.style.display !== 'none') {
       if (isGpsSharingEnabled) {
         console.log('📱 Teléfono desbloqueado o pestaña visible: refrescando GPS...');
+        if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+          navigator.wakeLock.request('screen').then(lock => { driverWakeLock = lock; }).catch(() => {});
+        }
         forceRefreshDriverGps();
       }
     }

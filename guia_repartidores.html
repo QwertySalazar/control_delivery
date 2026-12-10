@@ -497,8 +497,8 @@
       </div>
 
       <div class="alert-box alert-success">
-        <b>🔋 Batería de Android:</b><br>
-        Asegúrate de desactivar el "Ahorro de batería" para la app Traccar para que Android no la cierre en el bolsillo.
+        <b>🔋 Batería de Android (¡Crítico para que no se corte!):</b><br>
+        Ve a <b>Ajustes → Aplicaciones → Traccar Client → Batería</b> y marca <b>"Sin restricciones" / "No optimizar"</b>. En Xiaomi/Redmi/POCO activa también <b>"Inicio automático"</b>. Así Android nunca suspenderá el envío cada 10s al bloquear la pantalla.
       </div>
     </section>
 
@@ -539,15 +539,15 @@
           </tr>
           <tr>
             <td class="field-name">Intervalo de frecuencia</td>
-            <td class="field-val"><code>3</code> (segundos)</td>
+            <td class="field-val"><code>10</code> (segundos — envío fijo cada 10s)</td>
           </tr>
           <tr>
             <td class="field-name">Distancia</td>
-            <td class="field-val"><code>5</code> (metros)</td>
+            <td class="field-val"><code>0</code> (metros — ¡dejar en 0 para forzar envío aunque estés parado!)</td>
           </tr>
           <tr>
             <td class="field-name">Ángulo</td>
-            <td class="field-val"><code>25</code> (grados)</td>
+            <td class="field-val"><code>0</code> (grados — ¡dejar en 0 para envío continuo cada 10s!)</td>
           </tr>
         </tbody>
       </table>
