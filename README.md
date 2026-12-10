@@ -49,3 +49,80 @@ Para ejecutarlo localmente en cualquier ordenador:
 2. Hacer doble clic en `abrir_mapa.bat` o abrir directamente `index.html` en el navegador.
 3. 100% libre de dependencias externas bloqueantes: utiliza librerías locales y capas base gratuitas de alta disponibilidad (Esri Canvas, IGN España).
 
+---
+
+## 🔄 Arquitectura de Seguimiento GPS en Vivo (APK → Puente Render → Mapa General)
+
+El sistema conecta la app móvil de los repartidores con el mapa central mediante tres piezas:
+
+```text
+[APK Android (cada 10s)] ──HTTPS GET──▶ [traccar_bridge.js en Render] ──MQTT (emqx.io)──▶ [Mapa Central (index.html / app.js)]
+                                                   │                                                    ▲
+                                                   └──────── Respaldo HTTP (/api/drivers cada 10s) ─────┘
+```
+
+1. **App Nativa Android (`android-apk/`):**
+   - **Paquete:** `com.controldelivery.repartidor` (`minSdk = 26`, `targetSdk = 34`, `compileSdk = 34`).
+   - **Identificación del repartidor** ([PrefsStore.kt](android-apk/app/src/main/java/com/controldelivery/repartidor/PrefsStore.kt), [MainActivity.kt](android-apk/app/src/main/java/com/controldelivery/repartidor/MainActivity.kt), [activity_main.xml](android-apk/app/src/main/res/layout/activity_main.xml)):
+     - Antes de iniciar turno, el repartidor escribe su **nombre** (ej. `Andrés Vega`), elige su **vehículo** (`Moto 🛵`, `Bici 🚴`, `Coche 🚗`, `Patinete 🛴`) y su **cocina base** (`norte`, `fuencarral`, `alcorcon`), o pulsa **`📋 Ver activos`** para seleccionar un perfil existente desde `/api/drivers`.
+     - El identificador se normaliza sin tildes ni espacios (`andres_vega`), mientras que el nombre legible (`Andrés Vega`) se conserva para mostrarlo en el mapa. Los campos quedan bloqueados mientras el turno esté activo.
+   - **2 controles principales:**
+     - **Iniciar / Finalizar Turno:** ejecuta `LocationForegroundService` (`foregroundServiceType="location"`, `PARTIAL_WAKE_LOCK`) con `LocationCallback` cada 5s y envío obligatorio estricto cada **10 segundos** (`INTERVAL_MS = 10_000L`), incluso con pantalla bloqueada o usando Google Maps / Waze. Al finalizar turno avisa a `/pause`.
+     - **Actualizar Ubicación Ahora (`ACTION_FORCE_PING`):** fuerza una lectura GPS inmediata (con respaldo de `GPS_PROVIDER`, `NETWORK_PROVIDER` y `PASSIVE_PROVIDER`) para recuperarse si hubo error de red o pérdida temporal de señal.
+   - **Validaciones en móvil:** comprueba que el GPS del dispositivo esté encendido (`ensureDeviceGpsEnabled`), solicita ubicación `"Permitir todo el tiempo"` y recomienda batería `"Sin restricciones"`.
+
+2. **Puente HTTP ↔ MQTT (`traccar_bridge.js` + `package.json`):**
+   - Desplegado en Render: **`https://traccar-bridge.onrender.com`**.
+   - Retransmite pings de `apk_custom`, `traccar_client`, `traccar` y `web_portal` al broker MQTT `mqtt://broker.emqx.io:1883` en el canal `madrid_fleet_sync_channel_v1/events`.
+   - **Endpoints principales:**
+     - `GET /` — Panel HTML de estado (se auto-refresca cada 10s).
+     - `GET /?id=...&name=...&vehicle=...&kitchenId=...&lat=...&lon=...&speed=...&speedUnit=kmh&accuracy=...&bearing=...&batt=...&forced=...&source=apk_custom` — Recepción de coordenadas (también soporta POST/JSON de Traccar Client).
+     - `GET /api/drivers` — Lista JSON en vivo de repartidores activos (consultada cada 10s por `app.js` y bajo demanda por la APK).
+     - `GET /pause?id=<driverId>` — Marca `isGpsActive = false`, actualiza `timestamp` y emite `GPS_PAUSED`.
+     - `GET /reset` — Limpia repartidores en servidor y emite `FLEET_RESET` al mapa.
+     - `GET /health` (o `/ping`) — Estado ligero del puente para monitores externos.
+
+3. **Mapa General (`index.html` + `app.js`):**
+   - Escucha en tiempo real vía WebSocket MQTT (`wss://broker.emqx.io:8084/mqtt`, topic `madrid_fleet_sync_channel_v1/events`) y sincroniza cada 10s contra `https://traccar-bridge.onrender.com/api/drivers`.
+   - Empareja repartidores mediante `normalizeDriverKey()` / `findMatchingDriver()` (sin importar tildes, mayúsculas o guiones bajos) para evitar duplicados entre altas desde la web y envíos desde la APK.
+   - Si el repartidor no existía aún en el mapa, se auto-registra con su nombre legible, vehículo y cocina base, y reactiva su estado a `disponible` cuando reanuda turno.
+
+---
+
+## ⚙️ Compilación Automática del APK (GitHub Actions)
+
+- Workflow: [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
+- Se ejecuta automáticamente en cada `push` que toque `android-apk/**` o el propio workflow (o manualmente con `workflow_dispatch`).
+- **Configuración actual (importante):** usa **JDK 17 (`temurin`)**, el **Android SDK preinstalado** en `ubuntu-latest` (`$ANDROID_HOME`, instalando `platform-tools`, `platforms;android-34`, `build-tools;34.0.0` y escribiendo `android-apk/local.properties`) y **Gradle 8.7** (`gradle assembleDebug --no-daemon`).
+  - *Nota histórica:* se eliminó `android-actions/setup-android@v3` porque fallaba a los ~15 segundos en `ubuntu-latest`. No volver a usar `@v3`.
+- **Dónde descargar el APK:** GitHub → pestaña **Actions** → **Build Control Delivery Repartidor APK** → última ejecución en verde → **Artifacts** → **`ControlDeliveryRepartidor-APK`** (contiene `ControlDeliveryRepartidor.apk`).
+
+---
+
+## ☁️ Notas sobre Render (Plan Gratuito)
+
+- En el panel de Render aparece el aviso informativo:
+  > *"Your free instance will spin down with inactivity, which can delay requests by 50 seconds or more"*
+- **No es un error.** Render suspende la instancia tras **15 minutos sin tráfico**.
+- Mientras haya repartidores enviando GPS o el mapa abierto en algún navegador (cada 10s), **no se duerme**.
+- Para evitar el retardo de ~50s en el primer ping tras horas sin uso, configurar un monitor gratuito en **UptimeRobot** o **cron-job.org** cada **5 minutos** apuntando a `https://traccar-bridge.onrender.com/health`.
+- Cuando cambies [traccar_bridge.js](traccar_bridge.js), verifica en Render (**Events / Deploys**) que se haya desplegado el último commit de `main` (o pulsa **Manual Deploy → Deploy latest commit** si Auto-Deploy estuviera desactivado).
+
+---
+
+## 🧑‍💻 Guía Rápida para Continuar en Otro Ordenador
+
+1. **Sincronizar el código antes de trabajar:**
+   ```powershell
+   git pull origin main
+   ```
+   *(En equipos Windows donde `git` no esté en el `PATH`, buscarlo en `"$env:LOCALAPPDATA\Programs\Git\bin\git.exe"`).*
+2. **Qué recordar si retomas con un asistente / IA:**
+   - Todo el flujo APK → Render → Mapa vive en `android-apk/`, `traccar_bridge.js`, `app.js`, `index.html` y `.github/workflows/build-apk.yml`.
+   - La app Android está diseñada para ser ultra simple para el repartidor: identificación (nombre, vehículo, cocina) + **2 botones** (Turno cada 10s / Forzar actualización).
+   - No es necesario instalar Android Studio localmente para generar el APK: basta con subir los cambios de `android-apk/` a `main` y descargarlo desde **GitHub Actions**.
+3. **Al trabajar en computadoras públicas o universitarias:**
+   - Autenticarse con GitHub usando la ventana del navegador de Git Credential Manager (nunca pegar tokens o contraseñas en archivos ni chats).
+   - Al terminar, cerrar sesión de GitHub/Render en el navegador y borrar credenciales locales de Windows (`git credential-manager` / Administrador de credenciales).
+
+
