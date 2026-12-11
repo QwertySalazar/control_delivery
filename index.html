@@ -21,167 +21,137 @@
   <!-- Contenedor del Mapa Leaflet -->
   <div id="map"></div>
 
-  <!-- Barra Superior de Navegación y Filtros -->
+  <!-- Barra Superior: solo lo esencial (búsqueda, zona, repartidores, cocinas, más) -->
   <header class="top-nav glass">
     <div class="brand-section">
       <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
           <line x1="8" y1="2" x2="8" y2="18"></line>
           <line x1="16" y1="6" x2="16" y2="22"></line>
         </svg>
       </div>
       <div class="brand-title">
-        <h1>Madrid Códigos Postales</h1>
-        <span>VISUALIZADOR CARTOGRÁFICO INTERACTIVO</span>
+        <h1>Control Delivery</h1>
+        <span>Madrid · Zonas de reparto</span>
       </div>
     </div>
 
-    <!-- Filtro de Alcance de Reparto Activo (91 CPs) -->
-    <div class="segmented-control">
-      <button id="scope-area-btn" class="segmented-btn active" title="Ver las 91 zonas activas: Cocina Norte + Fuencarral + Alcorcón al mismo tiempo">
-        <span>🗺️</span> Toda el Área (91 CPs)
-      </button>
-      <button id="scope-norte-btn" class="segmented-btn" title="Ver las 40 zonas asignadas a Cocina Norte (Capital Este/Centro + Coslada, San Fernando y Paracuellos)">
-        <span style="color:#60a5fa; font-size:12px;">●</span> Norte (40 CPs)
-      </button>
-      <button id="scope-fuencarral-btn" class="segmented-btn" title="Ver las 16 zonas asignadas a Cocina Fuencarral">
-        <span style="color:#f59e0b; font-size:12px;">●</span> Fuencarral (16 CPs)
-      </button>
-      <button id="scope-alcorcon-btn" class="segmented-btn" title="Ver las 35 zonas asignadas a Cocina Alcorcón">
-        <span style="color:#10b981; font-size:12px;">●</span> Alcorcón (35 CPs)
-      </button>
-      <button id="scope-capital-btn" class="segmented-btn" title="Ver las 54 zonas activas de Madrid Capital">
-        <span style="color:#38bdf8; font-size:12px;">●</span> Madrid Capital (54 CPs)
-      </button>
-    </div>
-
-    <!-- Buscador de Código Postal o Municipio/Barrio/Calle -->
+    <!-- Buscador de dirección o código postal -->
     <div class="search-container">
       <div class="search-input-wrapper">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input type="text" id="search-cp-input" placeholder="Buscar dirección (ej. Gran Vía 32) o CP..." autocomplete="off">
+        <input type="text" id="search-cp-input" placeholder="Buscar dirección o código postal..." autocomplete="off">
         <button id="clear-search-btn" class="clear-search-btn" title="Borrar búsqueda">×</button>
       </div>
       <div id="search-dropdown" class="search-results-dropdown glass"></div>
     </div>
 
-    <!-- Botones de Acción Rápida -->
+    <!-- Filtro de zona -->
+    <div class="nav-zone-filter">
+      <span class="nav-label">Zona</span>
+      <div class="segmented-control">
+        <button id="scope-area-btn" class="segmented-btn active" title="Las 91 zonas activas de las 3 cocinas">Todas</button>
+        <button id="scope-norte-btn" class="segmented-btn" title="40 zonas de Cocina Norte"><span class="seg-dot" style="background:#3b82f6;"></span>Norte</button>
+        <button id="scope-fuencarral-btn" class="segmented-btn" title="16 zonas de Cocina Fuencarral"><span class="seg-dot" style="background:#f59e0b;"></span>Fuencarral</button>
+        <button id="scope-alcorcon-btn" class="segmented-btn" title="35 zonas de Cocina Alcorcón"><span class="seg-dot" style="background:#10b981;"></span>Alcorcón</button>
+        <button id="scope-capital-btn" class="segmented-btn" title="54 zonas activas de Madrid Capital">Capital</button>
+      </div>
+    </div>
+
+    <!-- Acciones principales -->
     <div class="controls-group">
-      <button id="toggle-sidebar-btn" class="btn-icon" title="Abrir/Cerrar lista de todos los códigos postales">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-        Directorio CPs
+      <button id="toggle-drivers-btn" class="btn-icon btn-primary-nav" title="Ver la flota de repartidores y dónde está cada uno">
+        <span>🛵</span> Repartidores <span class="nav-count" id="nav-drivers-count">0</span>
       </button>
 
-      <button id="toggle-hud-btn" class="btn-icon" title="Abrir/Cerrar ventana de Código Postal grande">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <line x1="9" y1="3" x2="9" y2="21"></line>
-        </svg>
-        Tarjeta CP
-      </button>
-
-      <!-- Botón Ver/Quitar Números de Código Postal en el Mapa (xx / xxx) -->
-      <button id="toggle-cp-labels-btn" class="btn-icon active" title="Ver / Quitar números de CP en el mapa (ej. 27, 38, 924)">
-        <span>🔢</span> CPs: <span id="cp-labels-status">ON</span>
-      </button>
-
-      <button id="toggle-streets-nav-btn" class="btn-icon" title="Abrir/Cerrar ventana de calles y CPs vecinos">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-        </svg>
-        Calles / Vecinos
-      </button>
-
-      <!-- Selector Rápido de Nuestras Cocinas -->
-      <div style="position:relative;">
-        <button id="toggle-cocinas-btn" class="btn-icon" style="border-color: rgba(245, 158, 11, 0.5); color: #facc15;" title="Navegar a las 3 cocinas">
-          <span>🍳</span> Cocinas (3) ▾
+      <div class="nav-dropdown-wrap">
+        <button id="toggle-cocinas-btn" class="btn-icon" title="Ir a una de las 3 cocinas">
+          <span>🍳</span> Cocinas ▾
         </button>
         <div id="cocinas-dropdown" class="cocinas-dropdown glass">
           <div class="cocina-option-btn" data-id="norte">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div class="cocina-btn-title">🍳 Cocina Norte</div>
-              <span style="background:rgba(59,130,246,0.25); color:#60a5fa; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">40 CPs asignados</span>
+              <span style="background:rgba(59,130,246,0.25); color:#60a5fa; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">40 CPs</span>
             </div>
             <div class="cocina-btn-sub">Av. 25 de Septiembre 8 • CP 28027</div>
-            <button class="btn-view-kitchen-coverage" data-kitchen="norte" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(59,130,246,0.18); border:1px solid rgba(59,130,246,0.45); color:#93c5fd; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center; display:flex; align-items:center; justify-content:center; gap:4px;">
-              <span>🗺️</span> Ver 40 zonas asignadas en mapa
+            <button class="btn-view-kitchen-coverage" data-kitchen="norte" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(59,130,246,0.18); border:1px solid rgba(59,130,246,0.45); color:#93c5fd; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center;">
+              Ver sus zonas en el mapa
             </button>
           </div>
           <div class="cocina-option-btn" data-id="fuencarral">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div class="cocina-btn-title">🍳 Cocina Fuencarral</div>
-              <span style="background:rgba(245,158,11,0.25); color:#fbbf24; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">16 CPs asignados</span>
+              <span style="background:rgba(245,158,11,0.25); color:#fbbf24; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">16 CPs</span>
             </div>
             <div class="cocina-btn-sub">C/ Sangenjo 29 • CP 28034</div>
-            <button class="btn-view-kitchen-coverage" data-kitchen="fuencarral" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.45); color:#fef08a; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center; display:flex; align-items:center; justify-content:center; gap:4px;">
-              <span>🗺️</span> Ver 16 zonas asignadas en mapa
+            <button class="btn-view-kitchen-coverage" data-kitchen="fuencarral" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.45); color:#fef08a; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center;">
+              Ver sus zonas en el mapa
             </button>
           </div>
           <div class="cocina-option-btn" data-id="alcorcon">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div class="cocina-btn-title">🍳 Cocina Alcorcón</div>
-              <span style="background:rgba(16,185,129,0.25); color:#34d399; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">35 CPs asignados</span>
+              <span style="background:rgba(16,185,129,0.25); color:#34d399; font-size:10px; padding:1px 6px; border-radius:8px; font-weight:800;">35 CPs</span>
             </div>
             <div class="cocina-btn-sub">Plaza Príncipes de España 2 • CP 28924</div>
-            <button class="btn-view-kitchen-coverage" data-kitchen="alcorcon" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); color:#a7f3d0; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center; display:flex; align-items:center; justify-content:center; gap:4px;">
-              <span>🗺️</span> Ver 35 zonas asignadas en mapa
+            <button class="btn-view-kitchen-coverage" data-kitchen="alcorcon" style="margin-top:5px; font-size:10px; font-weight:700; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); color:#a7f3d0; border-radius:5px; padding:3px 8px; cursor:pointer; width:100%; text-align:center;">
+              Ver sus zonas en el mapa
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Botón Flota de Repartidores -->
-      <button id="toggle-drivers-btn" class="btn-icon" style="border-color: rgba(34, 197, 94, 0.5); color: #4ade80;" title="Panel de Flota y Repartidores">
-        <span>🛵</span> Repartidores (<span id="nav-drivers-count">0</span>)
-      </button>
+      <!-- Menú "Más": herramientas secundarias -->
+      <div class="nav-dropdown-wrap">
+        <button id="toggle-more-btn" class="btn-icon" title="Más herramientas">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          Más ▾
+        </button>
+        <div id="more-menu" class="more-menu glass">
+          <div class="more-menu-section">Ver en el mapa</div>
+          <button id="toggle-hud-btn" class="more-menu-item"><span>🏷️</span> Tarjeta del código postal</button>
+          <button id="toggle-cp-labels-btn" class="more-menu-item active"><span>🔢</span> Números de CP en el mapa: <b id="cp-labels-status">ON</b></button>
+          <button id="toggle-streets-nav-btn" class="more-menu-item"><span>🛣️</span> Calles y CPs vecinos</button>
+          <button id="toggle-sidebar-btn" class="more-menu-item"><span>📋</span> Lista de todos los CPs</button>
 
-      <!-- Botón Acceso Repartidor Móvil -->
-      <button id="btn-driver-portal" class="btn-icon" style="background: rgba(34, 197, 94, 0.15); border-color: #22c55e; color: #4ade80; font-weight:700;" title="Acceder a la interfaz limpia de repartidor">
-        <span>📱</span> Soy Repartidor
-      </button>
+          <div class="more-menu-section">Planos para imprimir</div>
+          <a href="plano_cartesiano_cocinas.html" target="_blank" class="more-menu-item"><span>🎯</span> Plano imprimible por cocina</a>
+          <a href="plano_cartesiano_cocinas.html#fusion" target="_blank" class="more-menu-item"><span>🟢</span> Fusión Norte + Fuencarral</a>
+          <a href="plano_cartesiano_cocinas.html#fusion-alcorcon" target="_blank" class="more-menu-item"><span>🟣</span> Fusión Norte + Alcorcón</a>
 
-      <!-- Botón Plano Cartesiano / Formato Imprimible por Cocina -->
-      <a href="plano_cartesiano_cocinas.html" target="_blank" class="btn-icon" style="background: rgba(139, 92, 246, 0.18); border-color: #a855f7; color: #c084fc; font-weight:700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;" title="Abrir Plano Cartesiano y Fichas de Reparto Imprimibles por Cocina">
-        <span>🎯</span> Plano Imprimible
-      </a>
-
-      <!-- Botón Fusión Norte + Fuencarral -->
-      <a href="plano_cartesiano_cocinas.html#fusion" target="_blank" class="btn-icon" style="background: rgba(16, 185, 129, 0.22); border-color: #34d399; color: #a7f3d0; font-weight:700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;" title="Ver Fusión Matemática y Zonas Compartibles Norte + Fuencarral">
-        <span>🟢</span> Fusión Norte + Fuencarral
-      </a>
-
-      <!-- Botón Fusión Norte + Alcorcón -->
-      <a href="plano_cartesiano_cocinas.html#fusion-alcorcon" target="_blank" class="btn-icon" style="background: rgba(168, 85, 247, 0.22); border-color: #c084fc; color: #e9d5ff; font-weight:700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;" title="Ver Fusión Matemática y Zonas Compartibles Norte + Alcorcón (56 CPs)">
-        <span>🟣</span> Fusión Norte + Alcorcón
-      </a>
-
-      <button id="center-madrid-btn" class="btn-icon" title="Centrar mapa en Madrid">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
-        </svg>
-        Centrar
-      </button>
-
-      <button id="layer-picker-btn" class="btn-icon" title="Cambiar capa base del mapa">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-          <polyline points="2 17 12 22 22 17"></polyline>
-          <polyline points="2 12 12 17 22 12"></polyline>
-        </svg>
-        Capa
-      </button>
+          <div class="more-menu-section">Repartidores</div>
+          <button id="btn-driver-portal" class="more-menu-item"><span>📱</span> Abrir portal del repartidor</button>
+          <a href="guia_repartidores.html" target="_blank" class="more-menu-item"><span>📖</span> Guía de la app para repartidores</a>
+        </div>
+      </div>
     </div>
   </header>
+
+  <!-- Herramientas del mapa (junto al zoom) -->
+  <div class="map-tools">
+    <button id="center-madrid-btn" class="map-tool-btn" title="Centrar el mapa en Madrid">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+      </svg>
+    </button>
+    <button id="layer-picker-btn" class="map-tool-btn" title="Cambiar el tipo de mapa">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 17 12 22 22 17"></polyline>
+        <polyline points="2 12 12 17 22 12"></polyline>
+      </svg>
+    </button>
+  </div>
 
   <!-- Menú Flotante de Selección de Capas Base (Sin API Key) -->
   <div id="layer-picker-modal" class="layer-picker-modal glass">
@@ -504,6 +474,7 @@
         <span class="legend-text"><b>Norte / Este</b> (40 CPs)</span>
       </div>
     </div>
+    <div class="legend-hint">💡 Clic en una zona para ver su código postal, cocina y repartidor más cercano</div>
   </div>
 
   <!-- Barra de Estado Inferior -->
@@ -512,7 +483,7 @@
     <span>|</span>
     <span id="stats-hovered">Pasa el ratón sobre el mapa</span>
     <span>|</span>
-    <span>💡 <i>Haz clic en una zona para fijar la selección y hacer zoom</i></span>
+    <span>💡 Clic en una zona para seleccionarla</span>
   </div>
 
   <!-- Notificación Toast -->
@@ -766,7 +737,7 @@
   <script src="madrid_streets_data.js?v=20261119_03"></script>
 
   <!-- Lógica de la Aplicación -->
-  <script src="app.js?v=20261210_01"></script>
+  <script src="app.js?v=20261211_01"></script>
 </body>
 </html>
 

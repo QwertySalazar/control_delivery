@@ -2750,3 +2750,241 @@ body, html {
   border-color: rgba(34, 197, 94, 0.5);
   box-shadow: 0 0 12px rgba(34, 197, 94, 0.25);
 }
+
+/* ===================================================
+   BARRA SUPERIOR SIMPLIFICADA (escritorio)
+   =================================================== */
+.top-nav {
+  gap: 16px;
+  padding: 8px 14px;
+  justify-content: flex-start;
+}
+
+.brand-section {
+  flex-shrink: 0;
+}
+
+.brand-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.brand-title h1 {
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.brand-title span {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.top-nav .search-container {
+  flex: 1 1 auto;
+  max-width: 440px;
+  min-width: 220px;
+  width: auto;
+}
+
+.top-nav .search-input-wrapper {
+  padding: 8px 12px;
+}
+
+.top-nav .search-input-wrapper input {
+  font-size: 13.5px;
+}
+
+.nav-zone-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.nav-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.nav-zone-filter .segmented-btn {
+  padding: 6px 11px;
+}
+
+.seg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.top-nav .controls-group {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.top-nav .btn-icon {
+  white-space: nowrap;
+}
+
+.nav-dropdown-wrap {
+  position: relative;
+}
+
+.btn-primary-nav {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.btn-primary-nav:hover {
+  background: rgba(34, 197, 94, 0.25);
+  border-color: #22c55e;
+  color: #86efac;
+}
+
+.nav-count {
+  background: rgba(34, 197, 94, 0.3);
+  color: #dcfce7;
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 11px;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* Menú "Más" */
+.more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 280px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 1200;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.more-menu.open {
+  display: flex;
+}
+
+.more-menu-section {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #64748b;
+  padding: 8px 10px 4px;
+}
+
+.more-menu-section:not(:first-child) {
+  border-top: 1px solid var(--border-color);
+  margin-top: 4px;
+}
+
+.more-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.more-menu-item:hover {
+  background: rgba(56, 189, 248, 0.14);
+  color: #fff;
+}
+
+.more-menu-item.active {
+  color: var(--accent-color);
+}
+
+.more-menu-item b {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+/* Herramientas del mapa junto al zoom */
+.map-tools {
+  position: absolute;
+  right: 10px;
+  bottom: 96px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.map-tool-btn {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-solid);
+  color: var(--text-main);
+  border: none;
+  cursor: pointer;
+}
+
+.map-tool-btn + .map-tool-btn {
+  border-top: 1px solid var(--border-color);
+}
+
+.map-tool-btn:hover {
+  background: #334155;
+  color: var(--accent-color);
+}
+
+/* El selector de capas se abre junto a su botón, abajo a la derecha */
+.layer-picker-modal {
+  top: auto;
+  right: 54px;
+  bottom: 96px;
+}
+
+/* La barra inferior repetía datos del mapa y tapaba la leyenda: se oculta
+   y la leyenda baja a la esquina con una pista de uso. */
+.bottom-bar {
+  display: none;
+}
+
+.kitchen-map-legend {
+  bottom: 20px;
+}
+
+.legend-hint {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* La barra superior (y sus menús) siempre por encima de los paneles flotantes */
+.top-nav {
+  z-index: 1150;
+}

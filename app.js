@@ -3967,6 +3967,34 @@ function initApp() {
     });
   }
 
+  // 4b. Menú "Más" (herramientas secundarias)
+  const toggleMoreBtn = document.getElementById('toggle-more-btn');
+  const moreMenu = document.getElementById('more-menu');
+  if (toggleMoreBtn && moreMenu) {
+    toggleMoreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      moreMenu.classList.toggle('open');
+      if (cocinasDropdown) cocinasDropdown.classList.remove('open');
+    });
+
+    // Fase de captura: se cierra al elegir una opción aunque su botón detenga la propagación
+    moreMenu.addEventListener('click', (e) => {
+      if (e.target.closest('.more-menu-item')) {
+        moreMenu.classList.remove('open');
+      }
+    }, true);
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#toggle-more-btn') && !e.target.closest('#more-menu')) {
+        moreMenu.classList.remove('open');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') moreMenu.classList.remove('open');
+    });
+  }
+
   // 5. Panel de Flota de Repartidores
   if (toggleDriversBtn && driversDrawer) {
     toggleDriversBtn.addEventListener('click', (e) => {
