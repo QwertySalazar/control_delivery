@@ -1688,6 +1688,87 @@ function initApp() {
     if (countFilterCocina) countFilterCocina.textContent = enCocina;
   }
 
+  // =========================================================================
+  // DIRECCIÓN ACTUAL DEL REPARTIDOR (geocodificación inversa con Nominatim)
+  // Nominatim permite ~1 petición/segundo: usamos cola + caché y solo
+  // volvemos a consultar si el repartidor se ha movido más de 40 m.
+  // =========================================================================
+  const driverAddressCache = {}; // driverId -> { lat, lon, address, ts }
+  const reverseGeocodeQueue = [];
+  const reverseGeocodePending = new Set();
+  let reverseGeocodeBusy = false;
+  const ADDRESS_REFRESH_METERS = 40;
+
+  function formatReverseAddress(data) {
+    const a = (data && data.address) || {};
+    const street = a.road || a.pedestrian || a.footway || a.square || a.cycleway || a.path || '';
+    const number = a.house_number ? ` ${a.house_number}` : '';
+    const area = a.quarter || a.neighbourhood || a.suburb || a.city_district || '';
+    const cp = a.postcode ? `${a.postcode} ` : '';
+    const city = a.city || a.town || a.village || '';
+    const line1 = street ? `${street}${number}` : (data && data.display_name ? data.display_name.split(',').slice(0, 2).join(',') : '');
+    const line2 = [area, `${cp}${city}`.trim()].filter(Boolean).join(', ');
+    return [line1, line2].filter(Boolean).join(' • ') || 'Dirección no disponible';
+  }
+
+  function getDriverAddressText(driver) {
+    const cached = driverAddressCache[driver.id];
+    if (!cached) return '🔎 Buscando dirección...';
+    return cached.address;
+  }
+
+  function refreshDriverAddressInDom(driverId) {
+    const driver = drivers.find(d => d.id === driverId);
+    if (!driver) return;
+    const text = getDriverAddressText(driver);
+    document.querySelectorAll(`[data-driver-address="${driverId}"]`).forEach(el => {
+      el.textContent = text;
+    });
+  }
+
+  function requestDriverAddress(driver) {
+    if (!driver || typeof driver.lat !== 'number' || typeof driver.lon !== 'number') return;
+    const cached = driverAddressCache[driver.id];
+    if (cached) {
+      const moved = L.latLng(cached.lat, cached.lon).distanceTo(L.latLng(driver.lat, driver.lon));
+      if (moved < ADDRESS_REFRESH_METERS) return;
+    }
+    if (reverseGeocodePending.has(driver.id)) return;
+    reverseGeocodePending.add(driver.id);
+    reverseGeocodeQueue.push(driver.id);
+    processReverseGeocodeQueue();
+  }
+
+  async function processReverseGeocodeQueue() {
+    if (reverseGeocodeBusy || reverseGeocodeQueue.length === 0) return;
+    reverseGeocodeBusy = true;
+    const driverId = reverseGeocodeQueue.shift();
+    const driver = drivers.find(d => d.id === driverId);
+    try {
+      if (driver) {
+        const lat = driver.lat;
+        const lon = driver.lon;
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=es`;
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (res.ok) {
+          const data = await res.json();
+          driverAddressCache[driverId] = { lat, lon, address: formatReverseAddress(data), ts: Date.now() };
+        } else if (!driverAddressCache[driverId]) {
+          driverAddressCache[driverId] = { lat, lon, address: 'Dirección no disponible', ts: Date.now() };
+        }
+        refreshDriverAddressInDom(driverId);
+      }
+    } catch (e) {
+      console.warn('Reverse geocoding error:', e);
+    } finally {
+      reverseGeocodePending.delete(driverId);
+      setTimeout(() => {
+        reverseGeocodeBusy = false;
+        processReverseGeocodeQueue();
+      }, 1100);
+    }
+  }
+
   function renderDriverMarkers() {
     driversLayerGroup.clearLayers();
     Object.keys(driverMarkers).forEach(k => delete driverMarkers[k]);
@@ -1729,6 +1810,7 @@ function initApp() {
         const cpInfo = insideCp ? ` (en CP ${insideCp})` : '';
 
         showToast(`📍 Posición de ${driver.name} actualizada${cpInfo}`);
+        requestDriverAddress(driver);
 
         const active = lockedCp || hoveredCp;
         if (active) {
@@ -1770,6 +1852,7 @@ function initApp() {
               <div>🛵 <b>Vehículo:</b> ${driver.vehicle}</div>
               <div>🍳 <b>Base:</b> ${baseName}</div>
               <div style="color:${sig.color}; font-weight:700;">📡 ${sig.label}</div>
+              <div style="margin:4px 0; padding:5px 8px; background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); border-radius:6px; color:#e0f2fe;">📍 <b>Está en:</b> <span data-driver-address="${driver.id}">${getDriverAddressText(driver)}</span></div>
               <div>⚡ <b>Velocidad:</b> ${driver.speed || 0} km/h ${driver.battery !== undefined && driver.battery !== null ? `• 🔋 ${driver.battery}%` : ''}</div>
               ${driver.phone ? `<div>📞 <b>Teléfono:</b> <a href="tel:${driver.phone}" style="color:#38bdf8; text-decoration:none;">${driver.phone}</a></div>` : ''}
               ${orderInfo}
@@ -1788,6 +1871,7 @@ function initApp() {
 
       marker.addTo(driversLayerGroup);
       driverMarkers[driver.id] = marker;
+      requestDriverAddress(driver);
     });
   }
 
@@ -2016,6 +2100,7 @@ function initApp() {
             <div>🛵 <b>Vehículo:</b> ${driver.vehicle}</div>
             <div>🍳 <b>Base:</b> ${baseName}</div>
             <div style="color:${sig.color}; font-size:11px; font-weight:700;">📡 ${sig.label}</div>
+            <div style="color:#7dd3fc; font-size:11px;">📍 <b>Está en:</b> <span data-driver-address="${driver.id}">${getDriverAddressText(driver)}</span></div>
             <div style="color:#86efac; font-size:11px;">⚡ <b>Velocidad:</b> ${driver.speed || 0} km/h ${driver.battery !== undefined && driver.battery !== null ? `• 🔋 <b>Bat:</b> ${driver.battery}%` : ''}</div>
             ${driver.phone ? `<div>📞 <b>Teléfono:</b> <a href="tel:${driver.phone}" style="color: #38bdf8; text-decoration:none;">${driver.phone}</a></div>` : ''}
             ${orderHtml}
@@ -2332,6 +2417,7 @@ function initApp() {
 
         // Trazar estela de la ruta recorrida en vivo
         updateDriverLiveTrail(driver.id, data.lat, data.lon);
+        requestDriverAddress(driver);
 
         const active = lockedCp || hoveredCp;
         if (active) {
