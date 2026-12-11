@@ -491,6 +491,38 @@
   <!-- Notificación Toast -->
   <div id="toast-msg" class="toast-msg">Mensaje</div>
 
+  <!-- Ventana: Asignar pedido a un repartidor (le llega como notificación a su APK) -->
+  <div id="order-modal" class="modal-overlay" style="display:none;">
+    <form id="order-form" class="order-modal-card glass" autocomplete="off">
+      <div class="order-modal-header">
+        <div>
+          <h3>📦 Asignar pedido</h3>
+          <p>Le llegará al móvil del repartidor como notificación (en menos de 10 s si tiene el turno iniciado).</p>
+        </div>
+        <button type="button" id="order-modal-close" class="panel-close-btn" title="Cerrar">×</button>
+      </div>
+
+      <label class="order-label" for="order-driver">Repartidor</label>
+      <select id="order-driver" class="order-input" required></select>
+
+      <label class="order-label" for="order-ref">Nº de pedido o cliente <span>(opcional)</span></label>
+      <input type="text" id="order-ref" class="order-input" maxlength="60" placeholder="Ej. #1042 · Ana García">
+
+      <label class="order-label" for="order-address">Dirección de entrega</label>
+      <input type="text" id="order-address" class="order-input" maxlength="200" placeholder="Ej. Calle de Alcalá 45, 3ºB" required>
+
+      <label class="order-label" for="order-note">Nota para el repartidor <span>(opcional)</span></label>
+      <textarea id="order-note" class="order-input" maxlength="300" rows="2" placeholder="Ej. Pagar en efectivo · Llamar al llegar"></textarea>
+
+      <div id="order-modal-error" class="order-modal-error" role="alert"></div>
+
+      <div class="order-modal-actions">
+        <button type="button" id="order-modal-cancel" class="order-btn secondary">Cancelar</button>
+        <button type="submit" id="order-modal-submit" class="order-btn primary">Enviar al repartidor</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Modal de Identificación / Acceso de Repartidor -->
   <div id="driver-login-modal" class="modal-overlay" style="display:none;">
     <div class="modal-card driver-login-card glass">

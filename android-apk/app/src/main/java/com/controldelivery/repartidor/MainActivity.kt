@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
@@ -21,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -51,6 +53,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLastStatus: TextView
     private lateinit var tvTelemetryDetails: TextView
     private lateinit var btnBatterySettings: MaterialButton
+    private lateinit var ordersContainer: LinearLayout
+    private lateinit var tvOrdersEmpty: TextView
 
     private val oneShotExecutor = Executors.newSingleThreadExecutor()
     private var pendingActionAfterPerms: (() -> Unit)? = null
@@ -96,6 +100,8 @@ class MainActivity : AppCompatActivity() {
         tvLastStatus = findViewById(R.id.tvLastStatus)
         tvTelemetryDetails = findViewById(R.id.tvTelemetryDetails)
         btnBatterySettings = findViewById(R.id.btnBatterySettings)
+        ordersContainer = findViewById(R.id.ordersContainer)
+        tvOrdersEmpty = findViewById(R.id.tvOrdersEmpty)
 
         setupProfileSelectors()
 
@@ -155,6 +161,11 @@ class MainActivity : AppCompatActivity() {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(statusReceiver, filter)
         }
+        refreshUi()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
         refreshUi()
     }
 
@@ -542,5 +553,119 @@ class MainActivity : AppCompatActivity() {
         val battTxt = if (batt >= 0) "${batt}%" else "--"
         tvTelemetryDetails.text =
             "Coordenadas: $coordsTxt\nPrecisión: $accTxt • Velocidad: $speed km/h • Batería: $battTxt\nEnvíos realizados: $count"
+
+        renderOrders()
+    }
+
+    // =====================================================================
+    // PEDIDOS ASIGNADOS
+    // =====================================================================
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun renderOrders() {
+        val orders = OrderStore.getAll(this)
+        ordersContainer.removeAllViews()
+        tvOrdersEmpty.visibility = if (orders.isEmpty()) View.VISIBLE else View.GONE
+        orders.forEach { ordersContainer.addView(buildOrderView(it)) }
+    }
+
+    private fun buildOrderView(order: LocalOrder): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#0F172A"))
+                setStroke(dp(1), Color.parseColor(if (order.status == "received") "#22C55E" else "#F59E0B"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        val statusLabel = when {
+            order.status == "delivered" -> "✅ Entregado • enviando a la central..."
+            order.status == "received" && !order.synced -> "👍 Recibido • enviando a la central..."
+            order.status == "received" -> "👍 Recibido"
+            else -> "🔔 Nuevo • pulsa Recibido"
+        }
+        box.addView(TextView(this).apply {
+            text = (if (order.ref.isNotBlank()) "📦 ${order.ref}" else "📦 Pedido") + "   ·   " + statusLabel
+            setTextColor(Color.parseColor(if (order.status == "received") "#4ADE80" else "#FACC15"))
+            textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        box.addView(TextView(this).apply {
+            text = "📍 ${order.address}"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(6), 0, 0)
+        })
+        if (order.note.isNotBlank()) {
+            box.addView(TextView(this).apply {
+                text = "📝 ${order.note}"
+                setTextColor(Color.parseColor("#FDE68A"))
+                textSize = 14f
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+
+        if (order.status != "delivered") {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(10), 0, 0)
+            }
+            row.addView(orderButton("🧭 Navegar", "#0284C7", Color.WHITE) {
+                try {
+                    startActivity(OrderNotifier.navigationIntent(order))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "No se encontró Google Maps en el teléfono", Toast.LENGTH_SHORT).show()
+                }
+            })
+            if (OrderStore.rank(order.status) < OrderStore.rank("received")) {
+                row.addView(orderButton("👍 Recibido", "#334155", Color.WHITE) {
+                    updateOrderStatus(order.id, "received")
+                })
+            }
+            row.addView(orderButton("✅ Entregado", "#22C55E", Color.parseColor("#052E16")) {
+                AlertDialog.Builder(this)
+                    .setTitle("¿Pedido entregado?")
+                    .setMessage(order.address)
+                    .setPositiveButton("Sí, entregado") { _, _ -> updateOrderStatus(order.id, "delivered") }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            })
+            box.addView(row)
+        }
+        return box
+    }
+
+    private fun orderButton(label: String, bg: String, fg: Int, onClick: () -> Unit): MaterialButton {
+        return MaterialButton(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(fg)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor(bg))
+            cornerRadius = dp(10)
+            insetTop = 0
+            insetBottom = 0
+            minHeight = dp(44)
+            setPadding(dp(4), 0, dp(4), 0)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun updateOrderStatus(orderId: String, status: String) {
+        val appCtx = applicationContext
+        oneShotExecutor.execute {
+            OrderSync.markStatus(appCtx, orderId, status)
+        }
     }
 }

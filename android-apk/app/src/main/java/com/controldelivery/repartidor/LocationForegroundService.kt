@@ -93,7 +93,24 @@ class LocationForegroundService : Service() {
                     readTimeout = 12_000
                 }
                 val code = conn.responseCode
+                // La central responde con los pedidos asignados a este repartidor
+                val responseBody = if (code in 200..299) {
+                    try {
+                        conn.inputStream.bufferedReader().use { it.readText() }
+                    } catch (_: Exception) {
+                        ""
+                    }
+                } else {
+                    ""
+                }
                 conn.disconnect()
+
+                if (responseBody.trimStart().startsWith("{")) {
+                    try {
+                        OrderSync.handlePingResponse(context, driverId, responseBody)
+                    } catch (_: Exception) {
+                    }
+                }
 
                 if (code in 200..299) {
                     PrefsStore.saveLastPing(
@@ -168,6 +185,7 @@ class LocationForegroundService : Service() {
         super.onCreate()
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         createNotificationChannel()
+        OrderNotifier.ensureChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

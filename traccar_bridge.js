@@ -38,6 +38,105 @@ mqttClient.on('error', (err) => {
 let totalPingsReceived = 0;
 const lastDriverUpdates = {};
 
+// =========================================================================
+// PEDIDOS ASIGNADOS (mapa -> servidor -> APK en su siguiente envío de GPS)
+// Estados: pending (en el servidor) -> sent (llegó al móvil)
+//          -> received (el repartidor pulsó "Recibido") -> delivered | cancelled
+// Se guardan en memoria: un reinicio del servidor (p. ej. un despliegue) los borra.
+// =========================================================================
+const ORDER_TTL_MS = 24 * 60 * 60 * 1000;
+const ORDER_STATUS_RANK = { pending: 0, sent: 1, received: 2, delivered: 3, cancelled: 3 };
+const orders = {}; // orderId -> pedido
+
+function newOrderId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function cleanText(value, maxLen) {
+  return (value === undefined || value === null ? '' : value.toString())
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function pruneOldOrders() {
+  const now = Date.now();
+  for (const id in orders) {
+    if (now - orders[id].createdAt > ORDER_TTL_MS) delete orders[id];
+  }
+}
+
+function isOrderOpen(order) {
+  return order.status !== 'delivered' && order.status !== 'cancelled';
+}
+
+function publishOrderEvent(type, order) {
+  if (mqttClient && mqttClient.connected) {
+    mqttClient.publish(MQTT_TOPIC, JSON.stringify({
+      type,
+      driverId: order.driverId,
+      orderId: order.id,
+      status: order.status,
+      order,
+      source: 'traccar_bridge',
+      timestamp: Date.now()
+    }));
+  }
+}
+
+/**
+ * Pedidos que se entregan a la APK en la respuesta a su envío de GPS:
+ * - orders: los abiertos de ese repartidor (la APK avisa solo de los nuevos)
+ * - cancelled: los cancelados, para que la APK quite el aviso
+ */
+function ordersForDriver(driverId) {
+  pruneOldOrders();
+  const open = [];
+  const cancelled = [];
+  for (const id in orders) {
+    const o = orders[id];
+    if (o.driverId !== driverId) continue;
+    if (isOrderOpen(o)) open.push(o);
+    else if (o.status === 'cancelled') cancelled.push(o.id);
+  }
+  open.sort((a, b) => a.createdAt - b.createdAt);
+  return { orders: open, cancelled };
+}
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req, maxBytes = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error('too_large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString().trim();
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch (e) {
+        reject(new Error('bad_json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
 /**
  * Normaliza la carga útil de batería a porcentaje entero (0-100) o null.
  */
@@ -220,6 +319,112 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // ---------------------------------------------------------------------
+  // PEDIDOS
+  // ---------------------------------------------------------------------
+
+  // Mapa: lista de pedidos de las últimas 24 h (para sincronizar estados)
+  if (pathname === '/api/orders' && req.method === 'GET') {
+    pruneOldOrders();
+    const list = Object.values(orders).sort((a, b) => b.createdAt - a.createdAt);
+    sendJson(res, 200, { ok: true, serverTime: Date.now(), orders: list });
+    return;
+  }
+
+  // Mapa: crear y asignar un pedido a un repartidor
+  if (pathname === '/api/orders' && req.method === 'POST') {
+    readJsonBody(req).then(body => {
+      const driverId = normalizeDriverId(body.driverId);
+      const address = cleanText(body.address, 200);
+      const ref = cleanText(body.ref, 60);
+      const note = cleanText(body.note, 300);
+      if (!driverId) return sendJson(res, 400, { ok: false, error: 'Falta el repartidor' });
+      if (!address) return sendJson(res, 400, { ok: false, error: 'Falta la dirección de entrega' });
+
+      const lat = parseFloat(body.lat);
+      const lon = parseFloat(body.lon);
+      const order = {
+        id: newOrderId(),
+        driverId,
+        driverName: cleanText(body.driverName, 60) || driverId,
+        ref,
+        address,
+        note,
+        cp: cleanText(body.cp, 10),
+        lat: isNaN(lat) ? null : lat,
+        lon: isNaN(lon) ? null : lon,
+        status: 'pending',
+        createdAt: Date.now(),
+        sentAt: null,
+        receivedAt: null,
+        deliveredAt: null,
+        cancelledAt: null
+      };
+      orders[order.id] = order;
+      publishOrderEvent('ORDER_ASSIGNED', order);
+      console.log(`📦 [PEDIDO] ${order.id} asignado a ${driverId.toUpperCase()}: ${address}${ref ? ' (' + ref + ')' : ''}`);
+      sendJson(res, 201, { ok: true, order });
+    }).catch(err => {
+      sendJson(res, 400, { ok: false, error: err.message === 'too_large' ? 'Pedido demasiado grande' : 'Datos no válidos' });
+    });
+    return;
+  }
+
+  // APK: confirmar que el pedido llegó al móvil (sent), que lo ha visto (received) o que lo entregó (delivered)
+  if (pathname === '/api/orders/ack') {
+    const order = orders[(parsedUrl.query.id || '').toString()];
+    const driverId = normalizeDriverId(parsedUrl.query.driverId || parsedUrl.query.driver || '');
+    const status = (parsedUrl.query.status || '').toString();
+    if (!order || order.driverId !== driverId) {
+      return sendJson(res, 404, { ok: false, error: 'Pedido no encontrado' });
+    }
+    if (!['sent', 'received', 'delivered'].includes(status)) {
+      return sendJson(res, 400, { ok: false, error: 'Estado no válido' });
+    }
+    if (order.status === 'cancelled') {
+      return sendJson(res, 409, { ok: false, error: 'Pedido cancelado', order });
+    }
+    // Los estados solo avanzan (un "sent" repetido no deshace un "received")
+    if (ORDER_STATUS_RANK[status] > ORDER_STATUS_RANK[order.status]) {
+      const now = Date.now();
+      order.status = status;
+      if (status === 'sent') order.sentAt = now;
+      if (status === 'received') {
+        order.receivedAt = now;
+        if (!order.sentAt) order.sentAt = now;
+      }
+      if (status === 'delivered') {
+        order.deliveredAt = now;
+        if (!order.sentAt) order.sentAt = now;
+        if (!order.receivedAt) order.receivedAt = now;
+      }
+      publishOrderEvent('ORDER_STATUS', order);
+      if (status === 'delivered') {
+        // Compatibilidad: el mapa ya pone al repartidor como "Libre" con este evento
+        if (mqttClient && mqttClient.connected) {
+          mqttClient.publish(MQTT_TOPIC, JSON.stringify({ type: 'ORDER_DELIVERED', driverId, orderId: order.id, timestamp: now }));
+        }
+      }
+      console.log(`📦 [PEDIDO] ${order.id} de ${driverId.toUpperCase()} -> ${status}`);
+    }
+    sendJson(res, 200, { ok: true, order });
+    return;
+  }
+
+  // Mapa: cancelar un pedido (la APK quita el aviso en su siguiente envío de GPS)
+  if (pathname === '/api/orders/cancel') {
+    const order = orders[(parsedUrl.query.id || '').toString()];
+    if (!order) return sendJson(res, 404, { ok: false, error: 'Pedido no encontrado' });
+    if (isOrderOpen(order)) {
+      order.status = 'cancelled';
+      order.cancelledAt = Date.now();
+      publishOrderEvent('ORDER_STATUS', order);
+      console.log(`📦 [PEDIDO] ${order.id} de ${order.driverId.toUpperCase()} cancelado`);
+    }
+    sendJson(res, 200, { ok: true, order });
+    return;
+  }
+
   // Endpoint para pausar / finalizar turno de un repartidor desde la APK
   if (pathname === '/pause') {
     const driverId = normalizeDriverId(parsedUrl.query.id || parsedUrl.query.driverId || '');
@@ -350,6 +555,14 @@ const server = http.createServer((req, res) => {
         } else {
           console.warn(`⚠️ [GPS] Recibido ${loc.driverId} pero MQTT está reconectando...`);
         }
+      }
+
+      // La APK propia recibe en la respuesta sus pedidos pendientes.
+      // Traccar Client y otras fuentes siguen recibiendo el "OK" que esperan.
+      const apkLoc = locations.find(l => l.source === 'apk_custom');
+      if (apkLoc) {
+        sendJson(res, 200, { ok: true, ...ordersForDriver(apkLoc.driverId) });
+        return;
       }
 
       // Respuesta obligatoria para Traccar Client

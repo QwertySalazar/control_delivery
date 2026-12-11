@@ -44,6 +44,48 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Tarjeta de Pedidos Asignados por la central -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardOrders"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:cardBackgroundColor="#111A28"
+            app:cardCornerRadius="16dp"
+            app:strokeColor="#F59E0B"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📦 Pedidos asignados"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:id="@+id/tvOrdersEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Sin pedidos por ahora. Cuando la central te asigne uno, sonará una notificación y aparecerá aquí."
+                    android:textColor="#94A3B8"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/ordersContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Tarjeta Identificación del Repartidor -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"

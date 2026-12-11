@@ -37,6 +37,11 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Botones "Recibido" / "Entregado" de las notificaciones de pedido -->
+        <receiver
+            android:name=".OrderActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

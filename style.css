@@ -3112,3 +3112,171 @@ body, html {
   25% { transform: translateX(-6px); }
   75% { transform: translateX(6px); }
 }
+
+/* ===================================================
+   ASIGNAR PEDIDO (ventana y estado en fichas)
+   =================================================== */
+.order-modal-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.order-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.order-modal-header h3 {
+  font-size: 17px;
+  color: #fff;
+  margin: 0 0 4px;
+}
+
+.order-modal-header p {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.order-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-top: 6px;
+}
+
+.order-label span {
+  font-weight: 500;
+  color: #64748b;
+}
+
+.order-input {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid var(--border-color);
+  color: #fff;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.order-input:focus {
+  outline: none;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+}
+
+.order-modal-error {
+  min-height: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f87171;
+  margin-top: 4px;
+}
+
+.order-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.order-btn {
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.order-btn.primary {
+  background: #f59e0b;
+  color: #1c1003;
+}
+
+.order-btn.primary:hover:not(:disabled) {
+  background: #fbbf24;
+}
+
+.order-btn.primary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.order-btn.secondary {
+  background: transparent;
+  color: var(--text-main);
+  border-color: var(--border-color);
+}
+
+.order-btn.secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Estado del pedido en la ficha y en la lista de repartidores */
+.order-status-box {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+
+.order-status-box.st-received {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #bbf7d0;
+}
+
+.order-status-box .order-status-line {
+  font-weight: 800;
+}
+
+.order-status-box .order-cancel-link {
+  background: none;
+  border: none;
+  color: #f87171;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  margin-top: 2px;
+  font-family: inherit;
+}
+
+.order-status-box .order-cancel-link:hover {
+  text-decoration: underline;
+}
+
+.btn-assign-order {
+  background: #f59e0b;
+  color: #1c1003;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.btn-assign-order:hover {
+  background: #fbbf24;
+}

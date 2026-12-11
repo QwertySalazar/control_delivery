@@ -109,6 +109,7 @@ function initApp() {
   let cpNeighbors = {};      // cp -> array de CPs vecinos
   let activeTenueLayers = []; // Capas que están alumbradas tenuemente (frontera)
   let activeAddressMarker = null; // Marcador en el mapa para direcciones encontradas
+  let lastSearchedAddress = null; // { name, lat, lon, cp } de la última dirección buscada (para asignar pedidos)
   let hoveredCp = null;
   let lockedCp = null;
   let activeSearchDebounce = null;
@@ -1844,11 +1845,7 @@ function initApp() {
         const baseKitchen = COCINAS.find(c => c.id === driver.kitchenId);
         const baseName = baseKitchen ? baseKitchen.name : 'Central';
         const sig = getDriverSignalInfo(driver);
-        const orderInfo = driver.currentOrder
-          ? `<div style="margin-top:6px; padding:5px 8px; background:rgba(245,158,11,0.2); border:1px solid rgba(245,158,11,0.4); border-radius:6px; font-size:11px; color:#facc15;">
-               📦 <b>Pedido en curso:</b> CP ${driver.currentOrder.cp} (${driver.currentOrder.address || 'Entrega'})
-             </div>`
-          : '';
+        const orderInfo = renderOrderStatusHtml(driver);
 
         return `
           <div style="min-width: 210px; color:#fff; font-family: 'Inter', sans-serif;">
@@ -1866,6 +1863,9 @@ function initApp() {
               ${orderInfo}
             </div>
             <div style="margin-top:10px; display:flex; gap:6px;">
+              <button class="btn-assign-order" style="flex:1;" onclick="window.openAssignOrder('${driver.id}')">
+                📦 Asignar pedido
+              </button>
               <button onclick="window.cycleDriverStatus('${driver.id}')" style="flex:1; background:#22c55e; color:#052e16; border:none; padding:6px 10px; border-radius:5px; font-size:11px; font-weight:700; cursor:pointer;">
                 🔄 Cambiar Estado
               </button>
@@ -1874,7 +1874,10 @@ function initApp() {
         `;
       }, {
         className: 'glass-popup',
-        closeButton: true
+        closeButton: true,
+        // Que la ficha no quede debajo de la barra superior al abrirse
+        autoPanPaddingTopLeft: L.point(20, 90),
+        autoPanPaddingBottomRight: L.point(20, 20)
       });
 
       marker.addTo(driversLayerGroup);
@@ -1985,7 +1988,7 @@ function initApp() {
       }
       hudAssignDriverBtn.onclick = (e) => {
         e.stopPropagation();
-        assignDriverToOrder(optimal.id, cp);
+        openAssignOrderModal(optimal.id, { cp });
       };
     }
 
@@ -2086,11 +2089,7 @@ function initApp() {
       const baseKitchen = COCINAS.find(c => c.id === driver.kitchenId);
       const baseName = baseKitchen ? baseKitchen.name : 'Central';
       const sig = getDriverSignalInfo(driver);
-      const orderHtml = driver.currentOrder
-        ? `<div style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 8px; border-radius: 6px; font-size: 11px; color: #facc15; margin-top: 4px;">
-             📦 <b>En ruta:</b> CP ${driver.currentOrder.cp} (${driver.currentOrder.address}) • ${driver.currentOrder.time}
-           </div>`
-        : '';
+      const orderHtml = renderOrderStatusHtml(driver);
 
       return `
         <div class="driver-card" data-driver-id="${driver.id}">
@@ -2119,6 +2118,9 @@ function initApp() {
               🔄 Cambiar Estado
             </button>
             <div style="display:flex; align-items:center; gap:8px;">
+              <button class="btn-assign-order" onclick="window.openAssignOrder('${driver.id}')" title="Enviar un pedido a su móvil">
+                📦 Asignar
+              </button>
               <button class="driver-locate-btn" onclick="window.locateDriverFromList('${driver.id}')" title="Ver en el mapa">
                 📍 Localizar
               </button>
@@ -2159,8 +2161,250 @@ function initApp() {
   let mqttClient = null;
   const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
   const MQTT_TOPIC = 'madrid_fleet_sync_channel_v1/events';
-  const TRACCAR_BRIDGE_URL = 'https://traccar-bridge.onrender.com';
+  const TRACCAR_BRIDGE_URL = window.CD_BRIDGE_URL || 'https://traccar-bridge.onrender.com';
   const DRIVER_GPS_INTERVAL_MS = 10000; // Forzar lectura y envío cada 10 segundos
+
+  // =========================================================================
+  // PEDIDOS: asignar desde el mapa -> servidor -> notificación en la APK
+  // =========================================================================
+  const ORDER_OPEN_STATUSES = new Set(['pending', 'sent', 'received']);
+
+  function escapeHtml(value) {
+    return (value === undefined || value === null ? '' : String(value))
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatClock(ts) {
+    return ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  }
+
+  function orderStatusInfo(order) {
+    switch (order.status) {
+      case 'pending':
+        return { text: '📨 Enviado • esperando a que le llegue al móvil', cls: 'st-pending' };
+      case 'sent':
+        return { text: `📲 Le llegó al móvil a las ${formatClock(order.sentAt)} • aún no lo ha confirmado`, cls: 'st-sent' };
+      case 'received':
+        return { text: `👍 Confirmado por el repartidor a las ${formatClock(order.receivedAt)}`, cls: 'st-received' };
+      case 'delivered':
+        return { text: `✅ Entregado a las ${formatClock(order.deliveredAt)}`, cls: 'st-received' };
+      case 'cancelled':
+        return { text: '❌ Cancelado', cls: 'st-pending' };
+      default:
+        return { text: '📦 En curso', cls: 'st-pending' };
+    }
+  }
+
+  /** Recuadro con el pedido en curso para la ficha del mapa y la lista de repartidores */
+  function renderOrderStatusHtml(driver) {
+    const order = driver.currentOrder;
+    if (!order) return '';
+    if (!order.id) {
+      // Pedido antiguo (antes de las notificaciones): solo zona y hora
+      return `<div class="order-status-box">📦 <b>En ruta:</b> CP ${escapeHtml(order.cp)} (${escapeHtml(order.address || 'Entrega')}) ${order.time ? '• ' + escapeHtml(order.time) : ''}</div>`;
+    }
+    const st = orderStatusInfo(order);
+    return `
+      <div class="order-status-box ${st.cls}">
+        <div>📦 <b>${order.ref ? escapeHtml(order.ref) : 'Pedido'}</b> • asignado ${escapeHtml(formatClock(order.createdAt))}</div>
+        <div>📍 ${escapeHtml(order.address)}</div>
+        ${order.note ? `<div>📝 ${escapeHtml(order.note)}</div>` : ''}
+        <div class="order-status-line">${st.text}</div>
+        <button type="button" class="order-cancel-link" onclick="event.stopPropagation(); window.cancelDriverOrder('${escapeHtml(order.id)}')">Cancelar pedido</button>
+      </div>`;
+  }
+
+  /** Aplica un pedido del servidor al repartidor correspondiente. Devuelve true si algo cambió. */
+  function applyOrderToDriver(order) {
+    if (!order || !order.id) return false;
+    const driver = findMatchingDriver(order.driverId, order.driverName);
+    if (!driver) return false;
+    const current = driver.currentOrder;
+
+    if (ORDER_OPEN_STATUSES.has(order.status)) {
+      const isSame = current && current.id === order.id;
+      const isNewer = !current || !current.id || (order.createdAt || 0) >= (current.createdAt || 0);
+      if (!isSame && !isNewer) return false;
+      if (isSame && current.status === order.status) return false;
+      driver.currentOrder = { ...order, time: formatClock(order.createdAt) };
+      driver.status = 'en_reparto';
+      return true;
+    }
+
+    // Entregado o cancelado: se libera al repartidor si era su pedido en curso
+    if (current && current.id === order.id) {
+      driver.currentOrder = null;
+      if (driver.status === 'en_reparto') driver.status = 'disponible';
+      return true;
+    }
+    return false;
+  }
+
+  function refreshAfterOrderChange() {
+    saveDrivers();
+    renderDriverMarkers();
+    renderDriversDrawer(currentDriverFilter);
+  }
+
+  async function syncOrdersFromBridge() {
+    try {
+      const res = await fetch(`${TRACCAR_BRIDGE_URL}/api/orders?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !Array.isArray(data.orders)) return;
+      let changed = false;
+      data.orders
+        .slice()
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+        .forEach(o => { if (applyOrderToDriver(o)) changed = true; });
+      if (changed) refreshAfterOrderChange();
+    } catch (err) {
+      // Silencioso si el servidor está despertando o sin conexión
+    }
+  }
+
+  // --- Ventana "Asignar pedido" ---
+  const orderModal = document.getElementById('order-modal');
+  const orderForm = document.getElementById('order-form');
+  const orderDriverSelect = document.getElementById('order-driver');
+  const orderRefInput = document.getElementById('order-ref');
+  const orderAddressInput = document.getElementById('order-address');
+  const orderNoteInput = document.getElementById('order-note');
+  const orderModalError = document.getElementById('order-modal-error');
+  const orderModalSubmit = document.getElementById('order-modal-submit');
+  let orderPrefillCoords = null; // { address, lat, lon } si la dirección viene del buscador
+
+  function closeAssignOrderModal() {
+    if (orderModal) orderModal.style.display = 'none';
+  }
+
+  function openAssignOrderModal(driverId, prefill = {}) {
+    if (!orderModal) return;
+    if (drivers.length === 0) {
+      showToast('No hay repartidores conectados a los que asignar un pedido');
+      return;
+    }
+
+    orderDriverSelect.innerHTML = drivers.map(d => {
+      const sig = getDriverSignalInfo(d);
+      const busy = d.currentOrder ? ' • ya tiene un pedido' : '';
+      return `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)} — ${escapeHtml(getStatusLabel(d.status))}${busy} (${escapeHtml(sig.label)})</option>`;
+    }).join('');
+    if (driverId) orderDriverSelect.value = driverId;
+
+    // Si se acaba de buscar una dirección (y es de la misma zona), se propone como destino
+    const searched = lastSearchedAddress && (!prefill.cp || lastSearchedAddress.cp === prefill.cp) ? lastSearchedAddress : null;
+    const address = prefill.address || (searched ? searched.name : '');
+    orderPrefillCoords = searched && address === searched.name ? { address, lat: searched.lat, lon: searched.lon } : null;
+
+    orderRefInput.value = '';
+    orderAddressInput.value = address;
+    orderNoteInput.value = '';
+    orderModalError.textContent = '';
+    orderModalSubmit.disabled = false;
+    orderModalSubmit.textContent = 'Enviar al repartidor';
+    orderModal.dataset.cp = prefill.cp || '';
+    orderModal.style.display = 'flex';
+    setTimeout(() => (address ? orderRefInput : orderAddressInput).focus(), 50);
+  }
+
+  window.openAssignOrder = function(driverId) {
+    openAssignOrderModal(driverId);
+  };
+
+  window.cancelDriverOrder = async function(orderId) {
+    if (!orderId || !confirm('¿Cancelar este pedido? Al repartidor le llegará un aviso de cancelación.')) return;
+    try {
+      const res = await fetch(`${TRACCAR_BRIDGE_URL}/api/orders/cancel?id=${encodeURIComponent(orderId)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.order) throw new Error(data.error || `HTTP ${res.status}`);
+      if (applyOrderToDriver(data.order)) refreshAfterOrderChange();
+      showToast('❌ Pedido cancelado');
+    } catch (err) {
+      showToast('⚠️ No se pudo cancelar el pedido. Inténtalo de nuevo.');
+    }
+  };
+
+  if (orderModal) {
+    document.getElementById('order-modal-close').addEventListener('click', closeAssignOrderModal);
+    document.getElementById('order-modal-cancel').addEventListener('click', closeAssignOrderModal);
+    orderModal.addEventListener('click', (e) => {
+      if (e.target === orderModal) closeAssignOrderModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && orderModal.style.display !== 'none') closeAssignOrderModal();
+    });
+
+    orderForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const driver = drivers.find(d => d.id === orderDriverSelect.value);
+      const address = orderAddressInput.value.trim();
+      if (!driver) {
+        orderModalError.textContent = 'Elige un repartidor.';
+        return;
+      }
+      if (!address) {
+        orderModalError.textContent = 'Escribe la dirección de entrega.';
+        orderAddressInput.focus();
+        return;
+      }
+
+      const payload = {
+        driverId: driver.id,
+        driverName: driver.name,
+        ref: orderRefInput.value.trim(),
+        address,
+        note: orderNoteInput.value.trim(),
+        cp: orderModal.dataset.cp || ''
+      };
+      if (orderPrefillCoords && orderPrefillCoords.address === address) {
+        payload.lat = orderPrefillCoords.lat;
+        payload.lon = orderPrefillCoords.lon;
+      }
+
+      orderModalError.textContent = '';
+      orderModalSubmit.disabled = true;
+      orderModalSubmit.textContent = 'Enviando...';
+      // Render (plan gratuito) puede tardar ~1 min si estaba dormido
+      const slowHint = setTimeout(() => {
+        orderModalError.textContent = 'El servidor está despertando, puede tardar hasta un minuto...';
+      }, 6000);
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), 75000);
+
+      try {
+        const res = await fetch(`${TRACCAR_BRIDGE_URL}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.order) throw new Error(data.error || `HTTP ${res.status}`);
+
+        applyOrderToDriver(data.order);
+        refreshAfterOrderChange();
+        closeAssignOrderModal();
+        const sig = getDriverSignalInfo(driver);
+        showToast(sig.isStale
+          ? `📨 Pedido guardado para ${driver.name}. Le llegará cuando inicie el turno en la APK.`
+          : `📨 Pedido enviado a ${driver.name}. Le llegará en unos segundos.`);
+      } catch (err) {
+        orderModalError.textContent = err.name === 'AbortError'
+          ? 'El servidor no responde. Revisa la conexión e inténtalo de nuevo.'
+          : `No se pudo enviar el pedido (${err.message}). Inténtalo de nuevo.`;
+        orderModalSubmit.disabled = false;
+        orderModalSubmit.textContent = 'Enviar al repartidor';
+      } finally {
+        clearTimeout(slowHint);
+        clearTimeout(abortTimer);
+      }
+    });
+  }
 
   /**
    * Sincroniza repartidores activos desde el servidor puente HTTP cada 10s
@@ -2187,6 +2431,8 @@ function initApp() {
     } catch (err) {
       // Silencioso si el puente está despertando o sin conexión
     }
+    // Estados de los pedidos (respaldo por si se pierde algún aviso en vivo)
+    await syncOrdersFromBridge();
   }
 
   function initRealtimeSync() {
@@ -2456,6 +2702,20 @@ function initApp() {
           updateDriverStatusGridUI(data.status);
         }
       }
+    } else if (data.type === 'ORDER_STATUS' && data.order) {
+      // Avisos del servidor: el pedido llegó al móvil, el repartidor lo confirmó o se canceló
+      const driver = findMatchingDriver(data.order.driverId, data.order.driverName);
+      if (applyOrderToDriver(data.order)) {
+        refreshAfterOrderChange();
+        if (driver && data.order.status === 'sent') {
+          showToast(`📲 El pedido ya le llegó al móvil de ${driver.name}`);
+        } else if (driver && data.order.status === 'received') {
+          showToast(`👍 ${driver.name} ha confirmado el pedido`);
+        }
+      }
+    } else if (data.type === 'ORDER_ASSIGNED' && data.order && data.order.id) {
+      // Pedido creado en el servidor (desde este u otro equipo)
+      if (applyOrderToDriver(data.order)) refreshAfterOrderChange();
     } else if (data.type === 'ORDER_ASSIGNED') {
       const driver = findMatchingDriver(data.driverId);
       if (driver) {
@@ -3681,6 +3941,7 @@ function initApp() {
 
     // 4. Colocar el marcador en el mapa
     placeAddressMarker(lat, lon, title, matchedCp, frontierInfo, optimal);
+    lastSearchedAddress = { name: title, lat, lon, cp: matchedCp };
 
     // 5. Centrar el mapa con zoom de calle
     map.flyTo([lat, lon], 16, { duration: 0.9 });

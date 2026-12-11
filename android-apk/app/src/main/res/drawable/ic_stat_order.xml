@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de notificación de pedido (caja) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M21,7.5L12,2.5 3,7.5v9l9,5 9,-5v-9zM12,4.8l6.2,3.4L12,11.6 5.8,8.2 12,4.8zM5,9.9l6,3.3v6.5l-6,-3.3L5,9.9zM13,19.7v-6.5l6,-3.3v6.5l-6,3.3z" />
+</vector>

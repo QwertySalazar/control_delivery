@@ -89,6 +89,32 @@ El sistema conecta la app móvil de los repartidores con el mapa central mediant
 
 ---
 
+## 📦 Pedidos Asignados y Notificaciones a la APK
+
+**Cómo se usa:** en el mapa, botón **📦 Asignar** en la lista de repartidores, **📦 Asignar pedido** en la ficha del repartidor, o **Asignar Pedido** en la tarjeta del código postal. Se rellena nº de pedido o cliente (opcional), dirección de entrega y una nota (opcional). Si antes se buscó la dirección en el buscador, se propone sola.
+
+**Cómo viaja el aviso (sin Firebase):**
+
+```
+[Mapa] --POST /api/orders--> [traccar_bridge.js en Render] <--GPS cada 10s-- [APK]
+                                     |  responde al envío de GPS con los pedidos de ese repartidor
+                                     v
+                         [APK] notificación con sonido + botones Recibido / Navegar / Entregado
+                                     |  GET /api/orders/ack?id=&driverId=&status=sent|received|delivered
+                                     v
+                         [Mapa] ve el estado (MQTT ORDER_STATUS + consulta /api/orders cada 10s)
+```
+
+- **Estados:** `pending` (en el servidor) → `sent` (llegó al móvil) → `received` (el repartidor pulsó Recibido) → `delivered`. También `cancelled` (botón **Cancelar pedido** en el mapa; a la APK le llega un aviso de cancelación).
+- **Rutas del servidor:** `POST /api/orders`, `GET /api/orders`, `GET /api/orders/ack`, `GET /api/orders/cancel`. El envío de GPS de la APK (`source=apk_custom`) recibe JSON `{ ok, orders, cancelled }`; Traccar Client sigue recibiendo `OK`.
+- **Limitaciones:**
+  - Solo llega si el repartidor tiene el **turno iniciado** en la APK (el aviso se queda guardado y llega al iniciarlo).
+  - Los pedidos se guardan **en memoria** en Render: un reinicio o despliegue del servidor los borra (la APK conserva los que ya recibió).
+  - Las rutas de pedidos **no tienen contraseña**, como el resto del servidor (ver plan de seguridad pendiente).
+- **APK:** el código está en `android-apk/.../Orders.kt` (almacén local, notificaciones, sincronización y botones) y la tarjeta **📦 Pedidos asignados** en `MainActivity.kt`.
+
+---
+
 ## ⚙️ Compilación Automática del APK (GitHub Actions)
 
 - Workflow: [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
