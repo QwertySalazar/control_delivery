@@ -5,10 +5,18 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-  try {
-    initApp();
-  } catch (err) {
-    showFatalError('Error en inicialización: ' + err.message + '\n' + err.stack);
+  const start = () => {
+    try {
+      initApp();
+    } catch (err) {
+      showFatalError('Error en inicialización: ' + err.message + '\n' + err.stack);
+    }
+  };
+  // El mapa (y la conexión en vivo con los repartidores) solo arranca tras introducir el PIN
+  if (typeof window.requireMapPin === 'function') {
+    window.requireMapPin(start);
+  } else {
+    showFatalError('No se pudo cargar la pantalla de acceso (auth_gate.js).');
   }
 });
 

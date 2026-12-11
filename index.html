@@ -129,8 +129,10 @@
           <a href="plano_cartesiano_cocinas.html#fusion-alcorcon" target="_blank" class="more-menu-item"><span>🟣</span> Fusión Norte + Alcorcón</a>
 
           <div class="more-menu-section">Repartidores</div>
-          <button id="btn-driver-portal" class="more-menu-item"><span>📱</span> Abrir portal del repartidor</button>
           <a href="guia_repartidores.html" target="_blank" class="more-menu-item"><span>📖</span> Guía de la app para repartidores</a>
+
+          <div class="more-menu-section">Sesión</div>
+          <button type="button" class="more-menu-item" onclick="window.logoutMap && window.logoutMap()"><span>🔒</span> Cerrar sesión (pedir PIN de nuevo)</button>
         </div>
       </div>
     </div>
@@ -737,7 +739,10 @@
   <script src="madrid_streets_data.js?v=20261119_03"></script>
 
   <!-- Lógica de la Aplicación -->
-  <script src="app.js?v=20261211_01"></script>
+  <!-- Acceso con PIN (debe cargarse antes que app.js) -->
+  <script src="auth_config.js?v=20261211_02"></script>
+  <script src="auth_gate.js?v=20261211_02"></script>
+  <script src="app.js?v=20261211_02"></script>
 </body>
 </html>
 
